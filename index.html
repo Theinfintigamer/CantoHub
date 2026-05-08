@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CantoHub | Cantonese Character Discovery</title>
+    <script>
+      try {
+        if (sessionStorage.getItem("cantohub:last-mode") && sessionStorage.getItem("cantohub:last-mode") !== "discover") {
+          document.documentElement.classList.add("pending-discover-arrival");
+        }
+      } catch {}
+    </script>
+    <link rel="prefetch" href="donate.html" />
+    <link rel="preload" href="assets/donation-music.mp3" as="audio" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar" aria-label="Main navigation">
+      <a class="brand" href="#hero" aria-label="CantoHub home">
+        <span class="brand-mark" aria-hidden="true">粵</span>
+        <span>CantoHub</span>
+      </a>
+      <div class="nav-system">
+        <nav class="mode-tabs" aria-label="Primary modes">
+          <a class="mode-tab is-current" href="index.html" aria-current="page">
+            <span class="mode-glyph" aria-hidden="true">探</span>
+            <span class="mode-copy"><strong>Discover</strong><small>Browse shelves</small></span>
+          </a>
+          <a class="mode-tab" href="list.html">
+            <span class="mode-glyph" aria-hidden="true">學</span>
+            <span class="mode-copy"><strong>Study</strong><small>Ranked table</small></span>
+          </a>
+          <a class="mode-tab" href="graph.html">
+            <span class="mode-glyph" aria-hidden="true">圖</span>
+            <span class="mode-copy"><strong>Map</strong><small>Sound graph</small></span>
+          </a>
+        </nav>
+        <nav class="quick-actions action-links" aria-label="Quick jumps">
+          <a href="#stream">All Characters</a>
+          <a href="#watchlist">Saved</a>
+        </nav>
+        <details class="action-menu">
+          <summary aria-label="Open quick jumps"><span aria-hidden="true">•••</span></summary>
+          <nav aria-label="Quick jumps menu">
+            <a href="#stream">All Characters</a>
+            <a href="#watchlist">Saved</a>
+          </nav>
+        </details>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero" id="hero" aria-labelledby="hero-title">
+        <img
+          class="hero-media"
+          src="assets/hero-cantonese-discovery.png"
+          alt="Cinematic shelves of Traditional Chinese characters in a dark streaming-style interface"
+        />
+        <div class="hero-shade" aria-hidden="true"></div>
+        <div class="hero-content">
+          <p class="eyebrow">Cantonese writing system</p>
+          <h1 id="hero-title">CantoHub</h1>
+          <p class="hero-copy">
+            Discover the characters, study them in order, or map them by Cantonese sound.
+          </p>
+          <div class="hero-actions">
+            <a class="primary-action" href="#spotlight">Start Exploring</a>
+            <a class="secondary-action" href="list.html">Study Table</a>
+          </div>
+          <dl class="stat-strip" aria-label="Character library statistics">
+            <div>
+              <dt id="totalCount">0</dt>
+              <dd>Han code positions</dd>
+            </div>
+            <div>
+              <dt id="blockCount">0</dt>
+              <dd>Unicode blocks</dd>
+            </div>
+            <div>
+              <dt id="coreCount">0</dt>
+              <dd>HK readings</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="search-band" aria-label="Character search">
+        <div class="search-shell">
+          <span aria-hidden="true">⌕</span>
+          <input
+            id="searchInput"
+            type="search"
+            autocomplete="off"
+            placeholder="Search 嘅, jyutping, meaning, U+4E00, or a character"
+            aria-label="Search characters"
+          />
+          <button id="clearSearch" class="icon-button" type="button" aria-label="Clear search">×</button>
+        </div>
+        <div id="categoryFilters" class="filter-row" aria-label="Cantonese category filters">
+          <button class="filter-chip is-active" type="button">Discover</button>
+          <button class="filter-chip" type="button">All</button>
+          <button class="filter-chip" type="button">Core</button>
+          <button class="filter-chip" type="button">Study Path</button>
+          <button class="filter-chip" type="button">Sounds</button>
+          <button class="filter-chip" type="button">Meanings</button>
+          <button class="filter-chip" type="button">Unicode</button>
+        </div>
+      </section>
+
+      <section id="searchResults" class="content-band is-hidden" aria-live="polite">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">Search</p>
+            <h2>Matched Characters</h2>
+          </div>
+          <p id="searchMeta" class="section-meta"></p>
+        </div>
+        <div id="searchGrid" class="poster-grid"></div>
+      </section>
+
+      <section id="beginnerGuide" class="content-band beginner-guide" aria-labelledby="beginner-title">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">First look</p>
+            <h2 id="beginner-title">How To Read A Character Card</h2>
+          </div>
+          <p class="section-meta">No Chinese background needed. Start with the shape, then connect sound, meaning, and rarity.</p>
+        </div>
+        <div class="guide-grid">
+          <article>
+            <span class="guide-number">1</span>
+            <h3>Look at the shape</h3>
+            <p>Chinese characters are compact meaning marks. Some began as pictures, some are built from parts, and many combine a clue for meaning with a clue for sound.</p>
+          </article>
+          <article>
+            <span class="guide-number">2</span>
+            <h3>Say the Jyutping</h3>
+            <p><strong>hai2</strong>, <strong>ge3</strong>, and <strong>m4</strong> are Cantonese pronunciations. The number is the tone, so the pitch pattern matters.</p>
+          </article>
+          <article>
+            <span class="guide-number">3</span>
+            <h3>Read the English meaning</h3>
+            <p>The card meaning gives an English anchor first. Treat it like a memory hook before learning examples and grammar.</p>
+          </article>
+          <article>
+            <span class="guide-number">4</span>
+            <h3>Follow the rarity color</h3>
+            <p>Grey cards are common. Orange-glow cards are so rare that some devices may not display them correctly.</p>
+          </article>
+        </div>
+        <div class="curiosity-strip" aria-label="Beginner curiosity prompts">
+          <article>
+            <span>嘅</span>
+            <div>
+              <h3>One character can be grammar</h3>
+              <p>嘅 works like a Cantonese ownership and description marker, so it appears constantly in local writing.</p>
+            </div>
+          </article>
+          <article>
+            <span>好</span>
+            <div>
+              <h3>Meaning can feel familiar fast</h3>
+              <p>好 means good, excellent, or well. It is one of the fastest characters to start recognizing.</p>
+            </div>
+          </article>
+          <article>
+            <span>𨋢</span>
+            <div>
+              <h3>Some characters are local</h3>
+              <p>This Hong Kong character means lift or elevator. It shows how writing can preserve place-specific speech.</p>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section id="spotlight" class="content-band">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">Featured</p>
+            <h2 id="spotlightTitle">Start Here</h2>
+          </div>
+          <p id="spotlightMeta" class="section-meta">Friendly first cards with sound, meaning, and rarity clues.</p>
+        </div>
+        <div class="carousel-shell">
+          <button class="carousel-button carousel-prev" type="button" data-carousel-target="featuredRow" data-carousel-direction="-1" aria-label="Scroll Cantonese Core left">‹</button>
+          <div id="featuredRow" class="poster-row" aria-label="Featured Cantonese characters"></div>
+          <button class="carousel-button carousel-next" type="button" data-carousel-target="featuredRow" data-carousel-direction="1" aria-label="Scroll Cantonese Core right">›</button>
+        </div>
+      </section>
+
+      <section class="content-band">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">Rows</p>
+            <h2>Browse By Function</h2>
+          </div>
+          <p class="section-meta">Particles, pronouns, verbs, adjectives, and everyday Cantonese writing.</p>
+        </div>
+        <div class="rarity-legend" aria-label="Rarity filters">
+          <button type="button" data-rarity-filter="common" style="--rarity-color: #9b9b9b"><i></i>Common</button>
+          <button type="button" data-rarity-filter="uncommon" style="--rarity-color: #38c77b"><i></i>Uncommon</button>
+          <button type="button" data-rarity-filter="rare" style="--rarity-color: #55a7ff"><i></i>Rare</button>
+          <button type="button" data-rarity-filter="really-rare" style="--rarity-color: #a875ff"><i></i>Really Rare</button>
+          <button type="button" data-rarity-filter="ancient" style="--rarity-color: #f3a43b"><i></i>Ancient Rare</button>
+          <button type="button" data-rarity-filter="display-risk" style="--rarity-color: #ff7a1a"><i>!</i>Display Risk</button>
+        </div>
+        <div id="shelves" class="shelf-stack"></div>
+      </section>
+
+      <section id="blocks" class="content-band">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">Unicode</p>
+            <h2>All Han Blocks</h2>
+          </div>
+          <p class="section-meta">Ranges from Unicode 17.0 CJK ideograph blocks and companion writing blocks.</p>
+        </div>
+        <div id="blockGrid" class="block-grid"></div>
+      </section>
+
+      <section id="stream" class="stream-band" aria-labelledby="stream-title">
+        <div class="stream-panel">
+          <div class="stream-header">
+            <div>
+              <p class="section-kicker">Explorer</p>
+              <h2 id="stream-title">Character Stream</h2>
+            </div>
+            <label class="select-wrap">
+              <span>Block</span>
+              <select id="blockSelect" aria-label="Choose Unicode block"></select>
+            </label>
+          </div>
+          <div class="stream-summary">
+            <div>
+              <strong id="activeBlockName"></strong>
+              <p id="activeBlockDescription"></p>
+            </div>
+            <p id="rangeMeta"></p>
+          </div>
+          <div id="characterStream" class="character-stream" aria-live="polite"></div>
+          <div class="stream-controls">
+            <button id="prevPage" class="icon-button labeled" type="button">
+              <span aria-hidden="true">‹</span>
+              Previous
+            </button>
+            <p id="pageMeta" aria-live="polite"></p>
+            <button id="nextPage" class="icon-button labeled" type="button">
+              Next
+              <span aria-hidden="true">›</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section id="watchlist" class="content-band">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">Saved</p>
+            <h2>My Character List</h2>
+          </div>
+          <button id="clearWatchlist" class="text-button" type="button">Clear</button>
+        </div>
+        <div id="watchlistGrid" class="poster-grid"></div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>
+        Cantonese is a spoken Sinitic language normally written with Traditional Chinese plus local written forms. Unicode
+        block ranges come from
+        <a href="https://www.unicode.org/Public/UNIDATA/Blocks.txt">Unicode Blocks.txt 17.0.0</a>, and Cantonese readings
+        and English definitions come from
+        <a href="https://www.unicode.org/reports/tr38/">Unicode Unihan</a>.
+      </p>
+    </footer>
+
+    <a class="donation-bubble" href="donate.html" aria-label="Open donation page">
+      <span aria-hidden="true">支</span>
+      <small>Donate Here!</small>
+    </a>
+
+    <dialog id="characterDialog" class="character-dialog" aria-labelledby="dialogTitle">
+      <button class="dialog-close" type="button" aria-label="Close">×</button>
+      <div class="dialog-layout">
+        <div id="dialogCharacter" class="dialog-character"></div>
+        <div class="dialog-copy">
+          <p id="dialogCategory" class="section-kicker"></p>
+          <h2 id="dialogTitle"></h2>
+          <p id="dialogMeaning"></p>
+          <dl class="detail-list">
+            <div>
+              <dt>Jyutping</dt>
+              <dd id="dialogJyutping"></dd>
+            </div>
+            <div>
+              <dt>Unicode</dt>
+              <dd id="dialogUnicode"></dd>
+            </div>
+            <div>
+              <dt>Block</dt>
+              <dd id="dialogBlock"></dd>
+            </div>
+            <div>
+              <dt>Rarity</dt>
+              <dd id="dialogRarity"></dd>
+            </div>
+          </dl>
+          <div class="dialog-actions">
+            <button id="copyCharacter" class="primary-action" type="button">Copy Character</button>
+            <button id="saveCharacter" class="secondary-action" type="button">Add To List</button>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <script src="data/cantonese-graph-data.js"></script>
+    <script src="nav.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

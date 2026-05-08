@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CantoHub Donate</title>
+    <script>
+      try {
+        if (sessionStorage.getItem("cantohub:donation-arriving") === "true") {
+          document.documentElement.classList.add("donation-arriving");
+        }
+      } catch {}
+    </script>
+    <style>
+      html.donation-arriving,
+      html.donation-arriving body {
+        margin: 0;
+        min-height: 100%;
+        background:
+          radial-gradient(circle at 50% 52%, #fff87c 0 8%, #ffd21a 9% 23%, #ff8b00 40%, transparent 62%),
+          linear-gradient(103deg, #f04a05 0%, #ff7600 24%, #ffc10a 51%, #ff8700 76%, #d63605 100%);
+      }
+    </style>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="donate-page">
+    <main class="donate-main" aria-label="Donation page">
+      <section class="donate-stage" aria-labelledby="donate-title">
+        <div class="donate-rays" aria-hidden="true"></div>
+        <div class="donate-cel-shards" aria-hidden="true">
+          <i></i><i></i><i></i><i></i><i></i><i></i>
+        </div>
+        <div class="donate-particles" aria-hidden="true">
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        </div>
+        <div class="donate-float donate-float-one" aria-hidden="true">
+          <div class="donate-card-icons"><b class="emoji-icon">🎓</b><span>學</span></div>
+          <small>Study Tools</small>
+        </div>
+        <div class="donate-float donate-float-two" aria-hidden="true">
+          <div class="donate-card-icons"><b class="emoji-icon">🗺️</b><span>圖</span></div>
+          <small>Sound Maps</small>
+        </div>
+        <div class="donate-float donate-float-three" aria-hidden="true">
+          <div class="donate-card-icons"><b class="emoji-icon">📖</b><span>字</span></div>
+          <small>24,818 Readings</small>
+        </div>
+        <div class="donate-float donate-float-four" aria-hidden="true">
+          <div class="donate-card-icons"><b class="emoji-icon">💬</b><span>粵</span></div>
+          <small>CantoHub</small>
+        </div>
+
+        <div class="donate-copy">
+          <p class="section-kicker">Support the library</p>
+          <h1 id="donate-title">Help Keep CantoHub Growing</h1>
+          <p>
+            Donations help keep this Traditional Chinese and Cantonese learning system free, fast, and easier for
+            beginners to explore.
+          </p>
+        </div>
+
+        <div class="donate-focus" aria-hidden="true">
+          <div class="donate-emblem"><span>粵</span></div>
+          <div class="donate-pile">
+            <i>字</i><i>聲</i><i>義</i><i>學</i><i>圖</i><i>粵</i><i>讀</i><i>港</i>
+          </div>
+        </div>
+
+        <div class="donate-actions" aria-label="Donation actions">
+          <a class="donate-action donate-action-secondary" href="index.html">
+            <span class="donate-price">Back</span>
+            <strong>Return To CantoHub</strong>
+          </a>
+          <a class="donate-action donate-action-primary is-disabled" href="#" aria-disabled="true">
+            <span class="donate-price">$2.10 AUD</span>
+            <strong>Donate Once</strong>
+            <small>One-time support</small>
+          </a>
+          <a class="donate-action donate-action-primary is-disabled" href="#" aria-disabled="true">
+            <span class="donate-price">$6.70 AUD</span>
+            <strong>Support Monthly</strong>
+            <small>Monthly contribution</small>
+          </a>
+        </div>
+        <aside class="donate-status" aria-label="Donation availability">
+          <strong>Donations are being set up</strong>
+          <span>
+            Support payments are disabled for this release while the system is being finalised. Donation options are
+            planned for the next content update so this version can ship sooner.
+          </span>
+        </aside>
+        <div class="donate-trust" aria-label="Donation reassurance">
+          <span>◆ Secure Payments</span>
+          <span>Your support makes a difference</span>
+          <span>Thank you!</span>
+        </div>
+        <div class="donate-music">
+          <audio id="donationMusic" src="assets/donation-music.mp3" loop preload="auto" autoplay></audio>
+          <button id="donationMusicToggle" type="button" aria-pressed="false">
+            <span aria-hidden="true">♪</span>
+            <strong>Play Music</strong>
+          </button>
+          <p class="music-credit">
+            Instrumental adaptation of a song adapted from
+            <a href="https://www.youtube.com/watch?v=nebNhtYSlFw" target="_blank" rel="noreferrer">this source</a>.
+            All rights reserved; the music is not owned by CantoHub.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const donationMusic = document.querySelector("#donationMusic");
+      const donationMusicToggle = document.querySelector("#donationMusicToggle");
+
+      function setMusicState(isPlaying) {
+        donationMusicToggle?.setAttribute("aria-pressed", String(isPlaying));
+        const label = donationMusicToggle?.querySelector("strong");
+        if (label) {
+          label.textContent = isPlaying ? "Pause Music" : "Play Music";
+        }
+      }
+
+      async function startDonationMusic() {
+        if (!donationMusic) {
+          return;
+        }
+
+        try {
+          donationMusic.volume = 0.58;
+          await donationMusic.play();
+          setMusicState(true);
+        } catch {
+          setMusicState(false);
+        }
+      }
+
+      window.addEventListener("DOMContentLoaded", startDonationMusic);
+      window.addEventListener("load", () => {
+        window.setTimeout(() => {
+          document.documentElement.classList.remove("donation-arriving");
+          sessionStorage.removeItem("cantohub:donation-arriving");
+        }, 180);
+      });
+      window.addEventListener("pagehide", () => donationMusic?.pause());
+
+      donationMusicToggle?.addEventListener("click", async () => {
+        if (!donationMusic) {
+          return;
+        }
+
+        if (donationMusic.paused) {
+          await startDonationMusic();
+        } else {
+          donationMusic.pause();
+          setMusicState(false);
+        }
+      });
+    </script>
+  </body>
+</html>

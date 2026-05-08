@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CantoHub Study | Cantonese Traditional Character Study List</title>
+    <link rel="prefetch" href="donate.html" />
+    <link rel="preload" href="assets/donation-music.mp3" as="audio" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="list-page">
+    <header class="topbar" aria-label="Main navigation">
+      <a class="brand" href="index.html" aria-label="CantoHub home">
+        <span class="brand-mark" aria-hidden="true">粵</span>
+        <span>CantoHub</span>
+      </a>
+      <div class="nav-system">
+        <nav class="mode-tabs" aria-label="Primary modes">
+          <a class="mode-tab" href="index.html">
+            <span class="mode-glyph" aria-hidden="true">探</span>
+            <span class="mode-copy"><strong>Discover</strong><small>Browse shelves</small></span>
+          </a>
+          <a class="mode-tab is-current" href="list.html" aria-current="page">
+            <span class="mode-glyph" aria-hidden="true">學</span>
+            <span class="mode-copy"><strong>Study</strong><small>Ranked table</small></span>
+          </a>
+          <a class="mode-tab" href="graph.html">
+            <span class="mode-glyph" aria-hidden="true">圖</span>
+            <span class="mode-copy"><strong>Map</strong><small>Sound graph</small></span>
+          </a>
+        </nav>
+        <details class="action-menu is-compact">
+          <summary aria-label="Open quick jumps"><span aria-hidden="true">•••</span></summary>
+          <nav aria-label="Quick jumps menu">
+            <a href="index.html#stream">All Characters</a>
+            <a href="index.html#watchlist">Saved</a>
+          </nav>
+        </details>
+      </div>
+    </header>
+
+    <main class="list-main">
+      <section class="list-hero" aria-labelledby="list-title">
+        <p class="section-kicker">Common to rare study order</p>
+        <h1 id="list-title">CantoHub Study</h1>
+        <p>
+          A full Traditional-oriented Chinese character table with HK Cantonese readings and English meanings, ordered
+          for study from essential Cantonese and grade-level characters through rare Unicode extension forms.
+        </p>
+        <dl class="list-stats" aria-label="Study list statistics">
+          <div>
+            <dt id="listTotal">0</dt>
+            <dd>Total characters</dd>
+          </div>
+          <div>
+            <dt id="listVisible">0</dt>
+            <dd>Visible rows</dd>
+          </div>
+          <div>
+            <dt id="listDefinitions">0</dt>
+            <dd>Definitions</dd>
+          </div>
+          <div>
+            <dt id="listGrades">0</dt>
+            <dd>Grade-level entries</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="list-toolbar" aria-label="List controls">
+        <div class="search-shell list-search">
+          <span aria-hidden="true">⌕</span>
+          <input
+            id="listSearch"
+            type="search"
+            autocomplete="off"
+            placeholder="Search 字, zi6, letter, U+5B57, grade, or block"
+            aria-label="Search study list"
+          />
+          <button id="listClearSearch" class="icon-button" type="button" aria-label="Clear list search">×</button>
+        </div>
+        <label class="select-wrap compact-select">
+          <span>Stage</span>
+          <select id="stageFilter" aria-label="Filter by study stage">
+            <option value="all">All stages</option>
+            <option value="hk-core">HK Cantonese core</option>
+            <option value="grade-1">Grade 1</option>
+            <option value="grade-2">Grade 2</option>
+            <option value="grade-3">Grade 3</option>
+            <option value="grade-4">Grade 4</option>
+            <option value="grade-5">Grade 5</option>
+            <option value="grade-6">Grade 6</option>
+            <option value="unihan-core">Unicode core</option>
+            <option value="base">Base block</option>
+            <option value="rare">Rare extensions</option>
+            <option value="defined">Has English definition</option>
+          </select>
+        </label>
+        <label class="select-wrap compact-select">
+          <span>Rows</span>
+          <select id="pageSize" aria-label="Rows per page">
+            <option value="50">50</option>
+            <option value="100" selected>100</option>
+            <option value="250">250</option>
+            <option value="500">500</option>
+          </select>
+        </label>
+        <label class="meaning-toggle">
+          <input id="hideMeanings" type="checkbox" />
+          <span>Hide meanings</span>
+        </label>
+        <button id="copyList" class="text-button list-copy-button" type="button">Copy Filtered TSV</button>
+      </section>
+
+      <section class="table-section" aria-labelledby="table-title">
+        <div class="table-heading">
+          <div>
+            <p class="section-kicker">Study table</p>
+            <h2 id="table-title">All Traditional Characters With Cantonese</h2>
+          </div>
+          <p id="pageSummary" class="section-meta"></p>
+        </div>
+
+        <div class="table-shell">
+          <table class="study-table">
+            <thead>
+              <tr>
+                <th scope="col">Rank</th>
+                <th scope="col">Character</th>
+                <th scope="col">Jyutping</th>
+                <th scope="col">English Meaning</th>
+                <th scope="col">Stage</th>
+                <th scope="col">Strokes</th>
+                <th scope="col">Unicode</th>
+              </tr>
+            </thead>
+            <tbody id="studyTableBody"></tbody>
+          </table>
+        </div>
+
+        <div class="pagination-bar" aria-label="List pagination">
+          <button id="prevListPage" class="icon-button labeled" type="button">
+            <span aria-hidden="true">‹</span>
+            Previous
+          </button>
+          <p id="listPageMeta" aria-live="polite"></p>
+          <button id="nextListPage" class="icon-button labeled" type="button">
+            Next
+            <span aria-hidden="true">›</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>
+        Study order is a practical ranking, not a perfect frequency list: HK Cantonese core characters come first, then
+        Unicode <code>kGradeLevel</code>, <code>kUnihanCore2020</code>, base block characters, and finally rare extension
+        characters. Data comes from
+        <a href="https://www.unicode.org/reports/tr38/">Unicode UAX #38 / Unihan</a>.
+      </p>
+    </footer>
+
+    <a class="donation-bubble" href="donate.html" aria-label="Open donation page">
+      <span aria-hidden="true">支</span>
+      <small>Donate Here!</small>
+    </a>
+
+    <script src="data/cantonese-graph-data.js"></script>
+    <script src="nav.js"></script>
+    <script src="list.js"></script>
+  </body>
+</html>

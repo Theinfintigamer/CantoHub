@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CantoHub Map | HK Cantonese Pronunciation Graph</title>
+    <link rel="prefetch" href="donate.html" />
+    <link rel="preload" href="assets/donation-music.mp3" as="audio" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="graph-page">
+    <header class="topbar" aria-label="Main navigation">
+      <a class="brand" href="index.html" aria-label="CantoHub home">
+        <span class="brand-mark" aria-hidden="true">粵</span>
+        <span>CantoHub</span>
+      </a>
+      <div class="nav-system">
+        <nav class="mode-tabs" aria-label="Primary modes">
+          <a class="mode-tab" href="index.html">
+            <span class="mode-glyph" aria-hidden="true">探</span>
+            <span class="mode-copy"><strong>Discover</strong><small>Browse shelves</small></span>
+          </a>
+          <a class="mode-tab" href="list.html">
+            <span class="mode-glyph" aria-hidden="true">學</span>
+            <span class="mode-copy"><strong>Study</strong><small>Ranked table</small></span>
+          </a>
+          <a class="mode-tab is-current" href="graph.html" aria-current="page">
+            <span class="mode-glyph" aria-hidden="true">圖</span>
+            <span class="mode-copy"><strong>Map</strong><small>Sound graph</small></span>
+          </a>
+        </nav>
+        <details class="action-menu is-compact">
+          <summary aria-label="Open quick jumps"><span aria-hidden="true">•••</span></summary>
+          <nav aria-label="Quick jumps menu">
+            <a href="index.html#stream">All Characters</a>
+            <a href="index.html#watchlist">Saved</a>
+          </nav>
+        </details>
+      </div>
+    </header>
+
+    <main class="graph-main">
+      <section class="graph-intro" aria-labelledby="graph-title">
+        <p class="section-kicker">HK Cantonese Jyutping map</p>
+        <h1 id="graph-title">CantoHub Map</h1>
+        <p>
+          A huge pronunciation graph of Traditional-oriented Chinese characters using Unicode Unihan
+          <code>kCantonese</code> readings. Nodes are grouped by Cantonese initial and tone.
+        </p>
+      </section>
+
+      <section class="graph-toolbar" aria-label="Graph controls">
+        <div class="search-shell graph-search">
+          <span aria-hidden="true">⌕</span>
+          <input
+            id="graphSearch"
+            type="search"
+            autocomplete="off"
+            placeholder="Search 字, jyut6, U+5B57, tone, or block"
+            aria-label="Search graph"
+          />
+          <button id="graphClearSearch" class="icon-button" type="button" aria-label="Clear graph search">×</button>
+        </div>
+        <label class="select-wrap compact-select">
+          <span>Initial</span>
+          <select id="initialFilter" aria-label="Filter by Cantonese initial"></select>
+        </label>
+        <label class="select-wrap compact-select">
+          <span>Tone</span>
+          <select id="toneFilter" aria-label="Filter by Cantonese tone">
+            <option value="all">All tones</option>
+            <option value="1">Tone 1</option>
+            <option value="2">Tone 2</option>
+            <option value="3">Tone 3</option>
+            <option value="4">Tone 4</option>
+            <option value="5">Tone 5</option>
+            <option value="6">Tone 6</option>
+          </select>
+        </label>
+        <div class="zoom-cluster" aria-label="Graph zoom controls">
+          <button id="zoomOut" class="icon-button" type="button" aria-label="Zoom out">−</button>
+          <button id="zoomReset" class="text-button" type="button">Reset</button>
+          <button id="zoomIn" class="icon-button" type="button" aria-label="Zoom in">+</button>
+        </div>
+      </section>
+
+      <section class="graph-layout" aria-label="Pronunciation graph workspace">
+        <div class="graph-canvas-shell">
+          <canvas id="pronunciationGraph" aria-label="Large Cantonese pronunciation graph"></canvas>
+          <div class="graph-hint">
+            <span>Drag to pan</span>
+            <span>Scroll to zoom</span>
+            <span>Click a node</span>
+          </div>
+        </div>
+
+        <aside class="graph-sidebar" aria-label="Graph details">
+          <section class="graph-card">
+            <p class="section-kicker">Dataset</p>
+            <dl class="graph-stats">
+              <div>
+                <dt id="nodeTotal">0</dt>
+                <dd>Traditional nodes</dd>
+              </div>
+              <div>
+                <dt id="visibleTotal">0</dt>
+                <dd>Visible now</dd>
+              </div>
+              <div>
+                <dt id="pronunciationTotal">0</dt>
+                <dd>Pronunciations</dd>
+              </div>
+              <div>
+                <dt id="simplifiedExcluded">0</dt>
+                <dd>Simplified forms excluded</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="graph-card">
+            <p class="section-kicker">Selected</p>
+            <div id="selectedNode" class="selected-node">
+              <span class="empty-state">Select any graph node.</span>
+            </div>
+          </section>
+
+          <section class="graph-card">
+            <p class="section-kicker">Matches</p>
+            <div id="matchList" class="match-list"></div>
+          </section>
+        </aside>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>
+        Data source:
+        <a href="https://www.unicode.org/reports/tr38/">Unicode UAX #38, Unihan Database</a>
+        and
+        <a href="https://www.unicode.org/Public/UNIDATA/Unihan.zip">Unicode Unihan.zip</a>.
+        The graph uses <code>kCantonese</code> Jyutping-style readings and filters out code points with
+        <code>kTraditionalVariant</code>.
+      </p>
+    </footer>
+
+    <a class="donation-bubble" href="donate.html" aria-label="Open donation page">
+      <span aria-hidden="true">支</span>
+      <small>Donate Here!</small>
+    </a>
+
+    <script src="data/cantonese-graph-data.js"></script>
+    <script src="nav.js"></script>
+    <script src="graph.js"></script>
+  </body>
+</html>
