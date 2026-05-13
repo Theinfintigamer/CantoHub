@@ -59,15 +59,11 @@
         />
         <div class="hero-shade" aria-hidden="true"></div>
         <div class="hero-content">
-          <p class="eyebrow">Cantonese writing system</p>
-          <h1 id="hero-title">CantoHub</h1>
+          <p class="eyebrow">Browse the character library</p>
+          <h1 id="hero-title">Character Discovery</h1>
           <p class="hero-copy">
             Discover the characters, study them in order, or map them by Cantonese sound.
           </p>
-          <div class="hero-actions">
-            <a class="primary-action" href="#spotlight">Start Exploring</a>
-            <a class="secondary-action" href="list.html">Study Table</a>
-          </div>
           <dl class="stat-strip" aria-label="Character library statistics">
             <div>
               <dt id="totalCount">0</dt>
@@ -98,8 +94,8 @@
           <button id="clearSearch" class="icon-button" type="button" aria-label="Clear search">×</button>
         </div>
         <div id="categoryFilters" class="filter-row" aria-label="Cantonese category filters">
-          <button class="filter-chip is-active" type="button">Discover</button>
-          <button class="filter-chip" type="button">All</button>
+          <button class="filter-chip" type="button">Discover</button>
+          <button class="filter-chip is-active" type="button">All</button>
           <button class="filter-chip" type="button">Core</button>
           <button class="filter-chip" type="button">Study Path</button>
           <button class="filter-chip" type="button">Sounds</button>
@@ -126,6 +122,28 @@
             <h2 id="beginner-title">How To Read A Character Card</h2>
           </div>
           <p class="section-meta">No Chinese background needed. Start with the shape, then connect sound, meaning, and rarity.</p>
+        </div>
+        <div class="discovery-routes" aria-label="Beginner discovery routes">
+          <button type="button" data-discovery-jump="Discover">
+            <span>01</span>
+            <strong>Guided Start</strong>
+            <small>Beginner rows, Cantonese basics, and first meanings.</small>
+          </button>
+          <button type="button" data-discovery-jump="Sounds">
+            <span>02</span>
+            <strong>Sound Hunt</strong>
+            <small>Browse by Jyutping initials and tones like a pronunciation map.</small>
+          </button>
+          <button type="button" data-discovery-jump="Meanings">
+            <span>03</span>
+            <strong>Meaning Trails</strong>
+            <small>Jump through people, food, time, movement, nature, and feelings.</small>
+          </button>
+          <button type="button" data-discovery-jump="Unicode">
+            <span>04</span>
+            <strong>Deep Archive</strong>
+            <small>Go beyond common characters into rare Unicode shelves.</small>
+          </button>
         </div>
         <div class="guide-grid">
           <article>

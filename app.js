@@ -638,13 +638,13 @@ const graphToneAccents = {
 const discoveryInitials = ["z", "j", "s", "c", "g", "h", "l", "m", "d", "w", "ng", "gw", "kw", "b", "p", "t", "n"];
 const discoveryRows = [];
 const discoveryFilterGroups = [
-  { label: "Discover", groups: ["Starter"] },
-  { label: "All", groups: ["All"] },
-  { label: "Core", groups: ["Cantonese Core", "Particles", "Pronouns", "Actions", "Descriptions", "Places + Time", "Hong Kong Writing"] },
-  { label: "Study Path", groups: ["Grades"] },
-  { label: "Sounds", groups: ["Tones", "Initials"] },
-  { label: "Meanings", groups: ["Meanings"] },
-  { label: "Unicode", groups: ["Unicode"] }
+  { label: "Discover", hint: "Beginner route", groups: ["Starter"] },
+  { label: "All", hint: "Everything", groups: ["All"] },
+  { label: "Core", hint: "Daily Cantonese", groups: ["Cantonese Core", "Particles", "Pronouns", "Actions", "Descriptions", "Places + Time", "Hong Kong Writing"] },
+  { label: "Study Path", hint: "Grades 1-6", groups: ["Grades"] },
+  { label: "Sounds", hint: "Tones + initials", groups: ["Tones", "Initials"] },
+  { label: "Meanings", hint: "English trails", groups: ["Meanings"] },
+  { label: "Unicode", hint: "Rare archive", groups: ["Unicode"] }
 ];
 const rarityFilters = [
   { key: "common", label: "Common" },
@@ -659,7 +659,7 @@ const graphSearchIndex = [];
 let rarityObserver;
 
 const state = {
-  activeCategory: "Discover",
+  activeCategory: "All",
   activeRarity: "all",
   rarityVisibleLimit: 420,
   activeBlockId: "cjk",
@@ -676,6 +676,7 @@ const dom = {
   searchInput: document.querySelector("#searchInput"),
   clearSearch: document.querySelector("#clearSearch"),
   categoryFilters: document.querySelector("#categoryFilters"),
+  discoveryJumps: document.querySelectorAll("[data-discovery-jump]"),
   beginnerGuide: document.querySelector("#beginnerGuide"),
   rarityFilters: document.querySelectorAll("[data-rarity-filter]"),
   searchResults: document.querySelector("#searchResults"),
@@ -1014,6 +1015,12 @@ function buildDiscoveryRows() {
   const byInitial = (initial) => entries.filter((entry) => entry[2] === initial && entry[6]);
   const byMeaning = (pattern) => entries.filter((entry) => pattern.test(entry[6] || ""));
   const byBlock = (block) => entries.filter((entry) => entry[4] === block);
+  const starterShelf = (label, pattern, note, limit = 38) => ({
+    label,
+    note,
+    categoryGroup: "Starter",
+    items: takeCards(byMeaning(pattern), label, limit)
+  });
 
   discoveryRows.push(
     {
@@ -1049,6 +1056,50 @@ function buildDiscoveryRows() {
       note: "Useful verbs for building basic recognition: look, listen, eat, drink, go, buy, and return.",
       categoryGroup: "Starter",
       items: cantoneseCards.filter((item) => item.category === "Actions")
+    },
+    starterShelf(
+      "Numbers + Time You Can Spot",
+      /\b(one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|day|month|year|time|morning|evening|night|now|old|new)\b/i,
+      "Fast visual wins: numbers, dates, time words, and common calendar meanings."
+    ),
+    starterShelf(
+      "People, Family, And Self",
+      /\b(person|people|man|woman|child|son|daughter|father|mother|elder|you|he|she|self|friend|teacher|student|name)\b/i,
+      "Characters that help beginners connect writing to people and relationships."
+    ),
+    starterShelf(
+      "Food, Drink, And Markets",
+      /\b(eat|food|meal|rice|tea|drink|wine|cook|meat|fish|market|money|buy|sell|salt|sweet)\b/i,
+      "Daily-life meanings that make the character list feel less abstract."
+    ),
+    starterShelf(
+      "Movement Through A City",
+      /\b(go|come|walk|run|move|return|enter|leave|road|street|city|village|house|home|door|vehicle|cart|travel)\b/i,
+      "A route-like shelf for movement, places, streets, homes, and travel."
+    ),
+    starterShelf(
+      "Nature Shapes",
+      /\b(water|fire|earth|wood|tree|mountain|river|rain|wind|sun|moon|flower|grass|bird|fish|stone|field)\b/i,
+      "Characters with concrete nature meanings that are easier to picture."
+    ),
+    starterShelf(
+      "Feelings + Descriptions",
+      /\b(good|bad|beautiful|bright|dark|happy|sad|anger|fear|love|hate|tired|strong|weak|large|small|long|short)\b/i,
+      "Adjectives and feeling words for building memory hooks."
+    ),
+    starterShelf(
+      "Questions, Speech, And Text",
+      /\b(question|ask|speak|talk|say|voice|sound|word|letter|character|write|read|book|learn|teach|meaning)\b/i,
+      "A language-about-language shelf for speech, writing, learning, and questions."
+    ),
+    {
+      label: "Hong Kong Street Finds",
+      note: "Local written Cantonese and Hong Kong-flavoured forms that make the system feel alive.",
+      categoryGroup: "Starter",
+      items: [
+        ...cantoneseCards.filter((item) => item.category === "Hong Kong Writing"),
+        ...takeCards(byMeaning(/\b(Hong Kong|Cantonese|elevator|lift|street|market|shop|tea|money)\b/i), "HK Street Find", 28)
+      ]
     },
     {
       label: "By Cantonese",
@@ -1193,6 +1244,27 @@ function toggleSaved(character, force) {
   updateDialogSaveButton();
 }
 
+function needsGlyphPlaceholder(item) {
+  const codePoint = getCodePoint(item.char);
+  return Number.isFinite(codePoint) && codePoint >= 0x20000;
+}
+
+function glyphPlaceholderMarkup(item, context = "card") {
+  const codePoint = getCodePoint(item.char);
+  const codeLabel = Number.isFinite(codePoint) ? `U+${hex(codePoint)}` : "Rare glyph";
+  const className = context === "dialog" ? "glyph-placeholder glyph-placeholder-dialog" : "poster-main poster-main-placeholder";
+
+  return `
+    <span class="${className}" aria-label="${escapeHTML(codeLabel)} glyph placeholder">
+      <span class="glyph-placeholder-mark" aria-hidden="true">?</span>
+      <span class="glyph-placeholder-copy">
+        <strong>${escapeHTML(codeLabel)}</strong>
+        <small>font said nope</small>
+      </span>
+    </span>
+  `;
+}
+
 function makeCard(item, compact = false, index = 0) {
   const button = document.createElement("button");
   const rarity = rarityForItem(item);
@@ -1205,13 +1277,14 @@ function makeCard(item, compact = false, index = 0) {
 
   const saved = isSaved(item.char);
   const definition = cardDefinition(item, compact ? 88 : 124);
+  const mainGlyph = needsGlyphPlaceholder(item) ? glyphPlaceholderMarkup(item) : `<span class="poster-main">${escapeHTML(item.char)}</span>`;
   button.innerHTML = `
     <span class="save-badge" aria-hidden="true">${saved ? "✓" : "+"}</span>
     <span class="poster-tags">
       <span class="poster-tag">${escapeHTML(item.hex ? `U+${item.hex}` : item.category)}</span>
       <span class="rarity-badge"><span aria-hidden="true">${rarity.icon}</span>${escapeHTML(rarity.label)}</span>
     </span>
-    <span class="poster-main">${escapeHTML(item.char)}</span>
+    ${mainGlyph}
     <span class="poster-title">${escapeHTML(item.jyutping)}</span>
     <span class="poster-meta">${escapeHTML(item.category)}</span>
     <span class="poster-note"><span class="poster-note-label">Meaning</span>${escapeHTML(definition)}</span>
@@ -1276,19 +1349,27 @@ function renderFilters() {
       const button = document.createElement("button");
       button.type = "button";
       button.className = `filter-chip${filter.label === state.activeCategory ? " is-active" : ""}`;
-      button.textContent = filter.label;
+      button.innerHTML = `<strong>${escapeHTML(filter.label)}</strong><small>${escapeHTML(filter.hint)}</small>`;
       button.addEventListener("click", () => {
-        state.activeCategory = filter.label;
-        state.activeRarity = "all";
-        state.rarityVisibleLimit = 420;
-        renderFilters();
-        renderRarityFilters();
-        renderFeatured();
-        renderShelves();
+        selectDiscoveryCategory(filter.label);
       });
       return button;
     })
   );
+}
+
+function selectDiscoveryCategory(label, shouldScroll = false) {
+  state.activeCategory = label;
+  state.activeRarity = "all";
+  state.rarityVisibleLimit = 420;
+  renderFilters();
+  renderRarityFilters();
+  renderFeatured();
+  renderShelves();
+
+  if (shouldScroll) {
+    document.querySelector("#spotlight")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 }
 
 function renderRarityFilters() {
@@ -1376,6 +1457,30 @@ function appendRarityLoader(shown, total) {
   rarityObserver.observe(loader);
 }
 
+function shelfVariantClass(index) {
+  if (state.activeCategory === "Discover") {
+    if (index === 0 || index === 5) {
+      return " shelf-hero";
+    }
+
+    if (index === 2 || index === 8) {
+      return " shelf-wide";
+    }
+
+    if (index === 4 || index === 9) {
+      return " shelf-compact";
+    }
+
+    return index % 3 === 0 ? " shelf-spotlight" : "";
+  }
+
+  if (state.activeCategory === "All") {
+    return index % 5 === 0 ? " shelf-wide" : "";
+  }
+
+  return index % 4 === 0 ? " shelf-spotlight" : "";
+}
+
 function renderShelves() {
   rarityObserver?.disconnect();
 
@@ -1383,7 +1488,7 @@ function renderShelves() {
     const rarityData = buildRarityShelves();
     const shelfElements = rarityData.shelves.map((shelf, index) => {
       const section = document.createElement("section");
-      section.className = "shelf";
+      section.className = `shelf${state.activeCategory === "Discover" && index % 3 === 0 ? " shelf-spotlight" : ""}`;
       section.style.setProperty("--shelf-delay", `${Math.min(index, 8) * 36}ms`);
       section.innerHTML = `
         <div class="shelf-heading">
@@ -1415,7 +1520,7 @@ function renderShelves() {
         return null;
       }
       const section = document.createElement("section");
-      section.className = "shelf";
+      section.className = `shelf${shelfVariantClass(index)}`;
       section.style.setProperty("--shelf-delay", `${Math.min(index, 8) * 36}ms`);
       section.innerHTML = `
         <div class="shelf-heading">
@@ -1599,9 +1704,13 @@ function openDialog(item) {
 
   dom.dialog.style.setProperty("--accent", rarity.color);
   dom.dialog.style.setProperty("--rarity-color", rarity.color);
-  dom.dialogCharacter.textContent = item.char;
+  if (needsGlyphPlaceholder(item)) {
+    dom.dialogCharacter.innerHTML = glyphPlaceholderMarkup(item, "dialog");
+  } else {
+    dom.dialogCharacter.textContent = item.char;
+  }
   dom.dialogCategory.textContent = item.category;
-  dom.dialogTitle.textContent = item.char;
+  dom.dialogTitle.textContent = needsGlyphPlaceholder(item) && Number.isFinite(codePoint) ? `Rare glyph ${hex(codePoint)}` : item.char;
   dom.dialogMeaning.textContent = item.meaning;
   dom.dialogJyutping.textContent = item.jyutping || "No Jyutping in local data";
   dom.dialogUnicode.textContent = Number.isFinite(codePoint) ? `U+${hex(codePoint)}` : "Unknown";
@@ -1678,6 +1787,12 @@ function bindEvents() {
       renderFeatured();
       renderShelves();
       document.querySelector("#shelves")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
+
+  dom.discoveryJumps.forEach((button) => {
+    button.addEventListener("click", () => {
+      selectDiscoveryCategory(button.dataset.discoveryJump || "Discover", true);
     });
   });
 
