@@ -286,6 +286,45 @@ modeLinks.forEach((link, index) => {
   });
 });
 
+// Library sub-page links (Blocks / Stream / Saved) live in the quick-actions strip
+// and the overflow menu. Give them the same cinematic loader the mode tabs use when
+// moving between full pages, instead of a bare browser navigation.
+const libraryLinkLabels = {
+  "blocks.html": "Opening Blocks",
+  "stream.html": "Opening Stream",
+  "watchlist.html": "Opening Saved"
+};
+
+function isPlainLeftClick(event) {
+  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
+
+function runLibraryTransition(link, event) {
+  // Honour new-tab / modifier clicks and reduced-motion users: let the browser navigate normally.
+  if (!isPlainLeftClick(event) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    return;
+  }
+
+  const targetPage = new URL(link.href, window.location.href).pathname.split("/").pop() || "";
+  const label = libraryLinkLabels[targetPage];
+  if (!label || targetPage === (window.location.pathname.split("/").pop() || "index.html")) {
+    return; // Unknown target or already here — no transition needed.
+  }
+
+  event.preventDefault();
+  closeActionMenus();
+  sessionStorage.setItem("cantohub:last-mode", currentMode);
+  showPageLoader(label);
+  topbar?.classList.add("is-switching");
+  window.setTimeout(() => {
+    window.location.href = link.href;
+  }, transitionDuration);
+}
+
+document.querySelectorAll('.action-links a, .action-menu nav a').forEach((link) => {
+  link.addEventListener("click", (event) => runLibraryTransition(link, event));
+});
+
 modeTabs?.addEventListener("mouseleave", () => setModeFocus(currentModeIndex()));
 modeTabs?.addEventListener("focusout", (event) => {
   if (!modeTabs.contains(event.relatedTarget)) {

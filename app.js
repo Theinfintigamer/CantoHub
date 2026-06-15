@@ -1,3 +1,22 @@
+/**
+ * CantoHub — Discovery engine (shared across index, blocks, stream, and watchlist pages).
+ *
+ * Design intent:
+ *   - One engine, many pages. `init()` inspects which section containers exist in the DOM
+ *     and only renders those, so the same script powers every page without per-page forks.
+ *   - Data flows one way: the immutable Unicode/Unihan source data below + the generated
+ *     `graphData` are transformed into lightweight "card" objects, held in `state`, and
+ *     rendered into the DOM. UI events mutate `state`, then call the matching `render*`.
+ *
+ * Key data structures:
+ *   - `unicodeBlocks`  : ordered list of Unicode block descriptors (id, range, metadata).
+ *   - `state`          : the single source of truth for the current view (active filters,
+ *                        block, pagination offset, and the persisted watchlist).
+ *   - `graphCardCache` / `byKey` maps : de-duplicate work and characters by key in O(1).
+ *
+ * User input (search box) is debounced, length-clamped, and stripped of control
+ * characters before use, and every value written into markup goes through `escapeHTML`.
+ */
 const unicodeBlocks = [
   {
     id: "cjk",
@@ -637,6 +656,7 @@ const graphToneAccents = {
 
 const discoveryInitials = ["z", "j", "s", "c", "g", "h", "l", "m", "d", "w", "ng", "gw", "kw", "b", "p", "t", "n"];
 const discoveryRows = [];
+let filterChips = [];
 const discoveryFilterGroups = [
   { label: "Discover", hint: "Beginner route", groups: ["Starter"] },
   { label: "All", hint: "Everything", groups: ["All"] },
@@ -761,6 +781,29 @@ function animateCount(element, target, duration = 1200) {
 
   element.textContent = "0";
   window.requestAnimationFrame(tick);
+}
+
+// Maximum characters accepted from the search box. Anything longer cannot match a
+// real entry and would only waste work, so we clamp the input defensively.
+const MAX_SEARCH_LENGTH = 64;
+
+// Returns a debounced wrapper that delays `callback` until `delay` ms after the last
+// call. Used to keep keystroke-driven search from rebuilding result grids on every key.
+function debounce(callback, delay = 140) {
+  let timerId;
+  return (...args) => {
+    window.clearTimeout(timerId);
+    timerId = window.setTimeout(() => callback(...args), delay);
+  };
+}
+
+// Trims, length-clamps, and strips control characters from raw search input so the
+// rest of the pipeline only ever sees a safe, bounded query string.
+function sanitiseSearchQuery(rawValue) {
+  return String(rawValue ?? "")
+    .replace(/[\u0000-\u001F\u007F]/g, "")
+    .slice(0, MAX_SEARCH_LENGTH)
+    .trim();
 }
 
 function escapeHTML(value) {
@@ -1344,18 +1387,29 @@ function renderStats() {
 
 function renderFilters() {
   dom.beginnerGuide?.classList.toggle("is-hidden", state.activeCategory !== "Discover" || state.activeRarity !== "all");
-  dom.categoryFilters.replaceChildren(
-    ...discoveryFilterGroups.map((filter) => {
+
+  // Build the chips once, then only update their active state on later calls so the
+  // active-state transition can animate and keyboard focus is preserved across clicks.
+  if (!filterChips.length) {
+    filterChips = discoveryFilterGroups.map((filter) => {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = `filter-chip${filter.label === state.activeCategory ? " is-active" : ""}`;
+      button.className = "filter-chip";
+      button.dataset.category = filter.label;
       button.innerHTML = `<strong>${escapeHTML(filter.label)}</strong><small>${escapeHTML(filter.hint)}</small>`;
       button.addEventListener("click", () => {
         selectDiscoveryCategory(filter.label);
       });
       return button;
-    })
-  );
+    });
+    dom.categoryFilters.replaceChildren(...filterChips);
+  }
+
+  filterChips.forEach((button) => {
+    const isActive = button.dataset.category === state.activeCategory;
+    button.classList.toggle("is-active", isActive);
+    button.setAttribute("aria-pressed", String(isActive));
+  });
 }
 
 function selectDiscoveryCategory(label, shouldScroll = false) {
@@ -1552,8 +1606,17 @@ function renderBlocks() {
         <span class="block-sample" aria-hidden="true">${sampleForBlock(block)}</span>
       `;
       button.addEventListener("click", () => {
-        chooseBlock(block.id);
-        document.querySelector("#stream").scrollIntoView({ behavior: "smooth", block: "start" });
+        const stream = document.querySelector("#stream");
+        if (stream) {
+          chooseBlock(block.id);
+          stream.scrollIntoView({ behavior: "smooth", block: "start" });
+        } else {
+          // Blocks live on their own page now — carry the choice to the Stream page.
+          try {
+            sessionStorage.setItem("cantohub:active-block", block.id);
+          } catch {}
+          window.location.href = "stream.html";
+        }
       });
       return button;
     })
@@ -1584,7 +1647,12 @@ function renderBlockSelect() {
 function chooseBlock(blockId) {
   state.activeBlockId = blockId;
   state.offset = 0;
-  dom.blockSelect.value = blockId;
+  if (dom.blockSelect) {
+    dom.blockSelect.value = blockId;
+  }
+  try {
+    sessionStorage.setItem("cantohub:active-block", blockId);
+  } catch {}
   renderStream();
 }
 
@@ -1593,6 +1661,9 @@ function activeBlock() {
 }
 
 function renderStream() {
+  if (!dom.characterStream) {
+    return;
+  }
   const block = activeBlock();
   const codePoints = codePointsForBlock(block);
   const total = codePoints.length;
@@ -1667,11 +1738,11 @@ function searchCards(query) {
 }
 
 function renderSearch() {
-  const query = dom.searchInput.value;
+  const query = sanitiseSearchQuery(dom.searchInput.value);
   const results = searchCards(query);
   const wasHidden = dom.searchResults.classList.contains("is-hidden");
 
-  if (!query.trim()) {
+  if (!query) {
     dom.searchResults.classList.add("is-hidden");
     dom.searchGrid.replaceChildren();
     dom.searchMeta.textContent = "";
@@ -1756,6 +1827,9 @@ async function copyText(text) {
 }
 
 function renderWatchlist() {
+  if (!dom.watchlistGrid) {
+    return;
+  }
   if (!state.watchlist.length) {
     const empty = document.createElement("p");
     empty.className = "section-meta";
@@ -1769,8 +1843,10 @@ function renderWatchlist() {
 }
 
 function bindEvents() {
-  dom.searchInput.addEventListener("input", renderSearch);
-  dom.clearSearch.addEventListener("click", () => {
+  // Debounce keystrokes so the result grid is rebuilt once the user pauses, not on
+  // every character — important because each query scans the full character index.
+  dom.searchInput?.addEventListener("input", debounce(renderSearch, 140));
+  dom.clearSearch?.addEventListener("click", () => {
     dom.searchInput.value = "";
     renderSearch();
     dom.searchInput.focus();
@@ -1806,27 +1882,27 @@ function bindEvents() {
     scrollCarousel(row, Number(button.dataset.carouselDirection || 1));
   });
 
-  dom.blockSelect.addEventListener("change", (event) => chooseBlock(event.target.value));
+  dom.blockSelect?.addEventListener("change", (event) => chooseBlock(event.target.value));
 
-  dom.prevPage.addEventListener("click", () => {
+  dom.prevPage?.addEventListener("click", () => {
     state.offset = Math.max(0, state.offset - state.pageSize);
     renderStream();
   });
 
-  dom.nextPage.addEventListener("click", () => {
+  dom.nextPage?.addEventListener("click", () => {
     const block = activeBlock();
     state.offset = Math.min(countBlock(block) - 1, state.offset + state.pageSize);
     renderStream();
   });
 
-  dom.dialogClose.addEventListener("click", closeDialog);
-  dom.dialog.addEventListener("click", (event) => {
+  dom.dialogClose?.addEventListener("click", closeDialog);
+  dom.dialog?.addEventListener("click", (event) => {
     if (event.target === dom.dialog) {
       closeDialog();
     }
   });
 
-  dom.copyCharacter.addEventListener("click", async () => {
+  dom.copyCharacter?.addEventListener("click", async () => {
     if (!state.activeDialogItem) {
       return;
     }
@@ -1834,14 +1910,14 @@ function bindEvents() {
     dom.copyCharacter.textContent = "Copied";
   });
 
-  dom.saveCharacter.addEventListener("click", () => {
+  dom.saveCharacter?.addEventListener("click", () => {
     if (!state.activeDialogItem) {
       return;
     }
     toggleSaved(state.activeDialogItem.char, true);
   });
 
-  dom.clearWatchlist.addEventListener("click", () => {
+  dom.clearWatchlist?.addEventListener("click", () => {
     state.watchlist = [];
     saveWatchlist();
     renderWatchlist();
@@ -1856,15 +1932,24 @@ function bindEvents() {
 }
 
 function init() {
-  renderStats();
-  renderFilters();
-  renderRarityFilters();
-  renderFeatured();
-  renderShelves();
-  renderBlocks();
-  renderBlockSelect();
-  renderStream();
-  renderWatchlist();
+  // Each section now lives on its own page, so only render what this page contains.
+  let savedBlock = null;
+  try {
+    savedBlock = sessionStorage.getItem("cantohub:active-block");
+  } catch {}
+  if (savedBlock && unicodeBlocks.some((block) => block.id === savedBlock)) {
+    state.activeBlockId = savedBlock;
+  }
+
+  if (dom.totalCount) renderStats();
+  if (dom.categoryFilters) renderFilters();
+  if (dom.rarityFilters.length) renderRarityFilters();
+  if (dom.featuredRow) renderFeatured();
+  if (dom.shelves) renderShelves();
+  if (dom.blockGrid) renderBlocks();
+  if (dom.blockSelect) renderBlockSelect();
+  if (dom.characterStream) renderStream();
+  if (dom.watchlistGrid) renderWatchlist();
   bindEvents();
 }
 

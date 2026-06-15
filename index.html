@@ -36,15 +36,17 @@
             <span class="mode-copy"><strong>Map</strong><small>Sound graph</small></span>
           </a>
         </nav>
-        <nav class="quick-actions action-links" aria-label="Quick jumps">
-          <a href="#stream">All Characters</a>
-          <a href="#watchlist">Saved</a>
+        <nav class="quick-actions action-links" aria-label="Library views">
+          <a href="blocks.html">Blocks</a>
+          <a href="stream.html">Stream</a>
+          <a href="watchlist.html">Saved</a>
         </nav>
         <details class="action-menu">
-          <summary aria-label="Open quick jumps"><span aria-hidden="true">•••</span></summary>
-          <nav aria-label="Quick jumps menu">
-            <a href="#stream">All Characters</a>
-            <a href="#watchlist">Saved</a>
+          <summary aria-label="Open library views"><span aria-hidden="true">•••</span></summary>
+          <nav aria-label="Library views menu">
+            <a href="blocks.html">Blocks</a>
+            <a href="stream.html">Stream</a>
+            <a href="watchlist.html">Saved</a>
           </nav>
         </details>
       </div>
@@ -88,6 +90,9 @@
             id="searchInput"
             type="search"
             autocomplete="off"
+            maxlength="64"
+            inputmode="search"
+            spellcheck="false"
             placeholder="Search 嘅, jyutping, meaning, U+4E00, or a character"
             aria-label="Search characters"
           />
@@ -226,60 +231,31 @@
         <div id="shelves" class="shelf-stack"></div>
       </section>
 
-      <section id="blocks" class="content-band">
+      <section class="content-band library-jump" aria-label="More library views">
         <div class="section-heading">
           <div>
-            <p class="section-kicker">Unicode</p>
-            <h2>All Han Blocks</h2>
+            <p class="section-kicker">Keep exploring</p>
+            <h2>Open The Full Library</h2>
           </div>
-          <p class="section-meta">Ranges from Unicode 17.0 CJK ideograph blocks and companion writing blocks.</p>
+          <p class="section-meta">Browse Unicode blocks, stream every character, or revisit your saved list.</p>
         </div>
-        <div id="blockGrid" class="block-grid"></div>
-      </section>
-
-      <section id="stream" class="stream-band" aria-labelledby="stream-title">
-        <div class="stream-panel">
-          <div class="stream-header">
-            <div>
-              <p class="section-kicker">Explorer</p>
-              <h2 id="stream-title">Character Stream</h2>
-            </div>
-            <label class="select-wrap">
-              <span>Block</span>
-              <select id="blockSelect" aria-label="Choose Unicode block"></select>
-            </label>
-          </div>
-          <div class="stream-summary">
-            <div>
-              <strong id="activeBlockName"></strong>
-              <p id="activeBlockDescription"></p>
-            </div>
-            <p id="rangeMeta"></p>
-          </div>
-          <div id="characterStream" class="character-stream" aria-live="polite"></div>
-          <div class="stream-controls">
-            <button id="prevPage" class="icon-button labeled" type="button">
-              <span aria-hidden="true">‹</span>
-              Previous
-            </button>
-            <p id="pageMeta" aria-live="polite"></p>
-            <button id="nextPage" class="icon-button labeled" type="button">
-              Next
-              <span aria-hidden="true">›</span>
-            </button>
-          </div>
+        <div class="library-jump-grid">
+          <a class="library-jump-card" href="blocks.html">
+            <span class="library-jump-glyph" aria-hidden="true">塊</span>
+            <strong>All Han Blocks</strong>
+            <small>Every Unicode 17.0 CJK and companion block.</small>
+          </a>
+          <a class="library-jump-card" href="stream.html">
+            <span class="library-jump-glyph" aria-hidden="true">流</span>
+            <strong>Character Stream</strong>
+            <small>Page through every code position by block.</small>
+          </a>
+          <a class="library-jump-card" href="watchlist.html">
+            <span class="library-jump-glyph" aria-hidden="true">藏</span>
+            <strong>My Character List</strong>
+            <small>The characters you have saved.</small>
+          </a>
         </div>
-      </section>
-
-      <section id="watchlist" class="content-band">
-        <div class="section-heading">
-          <div>
-            <p class="section-kicker">Saved</p>
-            <h2>My Character List</h2>
-          </div>
-          <button id="clearWatchlist" class="text-button" type="button">Clear</button>
-        </div>
-        <div id="watchlistGrid" class="poster-grid"></div>
       </section>
     </main>
 

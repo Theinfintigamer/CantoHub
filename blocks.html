@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CantoHub | All Han Blocks</title>
+    <link rel="prefetch" href="donate.html" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar" aria-label="Main navigation">
+      <a class="brand" href="index.html" aria-label="CantoHub home">
+        <span class="brand-mark" aria-hidden="true">粵</span>
+        <span>CantoHub</span>
+      </a>
+      <div class="nav-system">
+        <nav class="mode-tabs" aria-label="Primary modes">
+          <a class="mode-tab is-current" href="index.html" aria-current="page">
+            <span class="mode-glyph" aria-hidden="true">探</span>
+            <span class="mode-copy"><strong>Discover</strong><small>Browse shelves</small></span>
+          </a>
+          <a class="mode-tab" href="list.html">
+            <span class="mode-glyph" aria-hidden="true">學</span>
+            <span class="mode-copy"><strong>Study</strong><small>Ranked table</small></span>
+          </a>
+          <a class="mode-tab" href="graph.html">
+            <span class="mode-glyph" aria-hidden="true">圖</span>
+            <span class="mode-copy"><strong>Map</strong><small>Sound graph</small></span>
+          </a>
+        </nav>
+        <nav class="quick-actions action-links" aria-label="Library views">
+          <a class="is-current" href="blocks.html" aria-current="page">Blocks</a>
+          <a href="stream.html">Stream</a>
+          <a href="watchlist.html">Saved</a>
+        </nav>
+        <details class="action-menu">
+          <summary aria-label="Open library views"><span aria-hidden="true">•••</span></summary>
+          <nav aria-label="Library views menu">
+            <a class="is-current" href="blocks.html" aria-current="page">Blocks</a>
+            <a href="stream.html">Stream</a>
+            <a href="watchlist.html">Saved</a>
+          </nav>
+        </details>
+      </div>
+    </header>
+
+    <main>
+      <section class="library-header" aria-labelledby="blocks-title">
+        <p class="eyebrow">Unicode library</p>
+        <h1 id="blocks-title">All Han Blocks</h1>
+        <p class="hero-copy">
+          Every Unicode 17.0 CJK ideograph block and companion writing block. Pick one to stream its characters.
+        </p>
+      </section>
+
+      <section id="blocks" class="content-band">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">Unicode</p>
+            <h2>Browse Blocks</h2>
+          </div>
+          <p class="section-meta">Ranges from Unicode 17.0 CJK ideograph blocks and companion writing blocks.</p>
+        </div>
+        <div id="blockGrid" class="block-grid"></div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>
+        Unicode block ranges come from
+        <a href="https://www.unicode.org/Public/UNIDATA/Blocks.txt">Unicode Blocks.txt 17.0.0</a>, and Cantonese readings
+        and English definitions come from
+        <a href="https://www.unicode.org/reports/tr38/">Unicode Unihan</a>.
+      </p>
+    </footer>
+
+    <a class="donation-bubble" href="donate.html" aria-label="Open donation page">
+      <span aria-hidden="true">支</span>
+      <small>Donate Here!</small>
+    </a>
+
+    <dialog id="characterDialog" class="character-dialog" aria-labelledby="dialogTitle">
+      <button class="dialog-close" type="button" aria-label="Close">×</button>
+      <div class="dialog-layout">
+        <div id="dialogCharacter" class="dialog-character"></div>
+        <div class="dialog-copy">
+          <p id="dialogCategory" class="section-kicker"></p>
+          <h2 id="dialogTitle"></h2>
+          <p id="dialogMeaning"></p>
+          <dl class="detail-list">
+            <div>
+              <dt>Jyutping</dt>
+              <dd id="dialogJyutping"></dd>
+            </div>
+            <div>
+              <dt>Unicode</dt>
+              <dd id="dialogUnicode"></dd>
+            </div>
+            <div>
+              <dt>Block</dt>
+              <dd id="dialogBlock"></dd>
+            </div>
+            <div>
+              <dt>Rarity</dt>
+              <dd id="dialogRarity"></dd>
+            </div>
+          </dl>
+          <div class="dialog-actions">
+            <button id="copyCharacter" class="primary-action" type="button">Copy Character</button>
+            <button id="saveCharacter" class="secondary-action" type="button">Add To List</button>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <script src="data/cantonese-graph-data.js"></script>
+    <script src="nav.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
