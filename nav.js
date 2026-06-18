@@ -1,12 +1,19 @@
+/**
+ * Shared navigation and transition controller.
+ *
+ * This file is loaded by every public page. It keeps the top navigation state in
+ * sync, handles the glass-tab page transitions, preloads the donation page, and
+ * preserves normal browser behaviour for modifier clicks and reduced-motion users.
+ */
 const topbar = document.querySelector(".topbar");
 const actionMenus = document.querySelectorAll(".action-menu");
 const modeTabs = document.querySelector(".mode-tabs");
 const modeLinks = [...document.querySelectorAll(".mode-tab")];
-let pageLoader;
-let donationScrollTimer;
-let donationPreloadStarted = false;
-const transitionDuration = 320;
-const donationTransitionDuration = 780;
+let pageLoaderElement;
+let donationScrollFadeTimer;
+let hasPreloadedDonationPage = false;
+const modeTransitionMs = 320;
+const donationTransitionMs = 780;
 
 function pageModeFromUrl(url = window.location.href) {
   const { pathname } = new URL(url, window.location.href);
@@ -37,23 +44,23 @@ function setModeFocus(index) {
 }
 
 function ensurePageLoader() {
-  if (pageLoader) {
-    return pageLoader;
+  if (pageLoaderElement) {
+    return pageLoaderElement;
   }
 
-  pageLoader = document.createElement("div");
-  pageLoader.className = "page-loader";
-  pageLoader.setAttribute("role", "status");
-  pageLoader.setAttribute("aria-live", "polite");
-  pageLoader.innerHTML = `
+  pageLoaderElement = document.createElement("div");
+  pageLoaderElement.className = "page-loader";
+  pageLoaderElement.setAttribute("role", "status");
+  pageLoaderElement.setAttribute("aria-live", "polite");
+  pageLoaderElement.innerHTML = `
     <div class="loader-island">
       <span class="loader-mark" aria-hidden="true">粵</span>
       <span class="loader-copy"><strong>CantoHub</strong><small>Loading</small></span>
       <span class="loader-dots" aria-hidden="true"><i></i><i></i><i></i></span>
     </div>
   `;
-  document.body.append(pageLoader);
-  return pageLoader;
+  document.body.append(pageLoaderElement);
+  return pageLoaderElement;
 }
 
 function showPageLoader(label = "Loading") {
@@ -66,7 +73,7 @@ function showPageLoader(label = "Loading") {
 }
 
 function hidePageLoader() {
-  pageLoader?.classList.remove("is-visible");
+  pageLoaderElement?.classList.remove("is-visible");
 }
 
 function appendPreloadHint(rel, href, as) {
@@ -84,17 +91,19 @@ function appendPreloadHint(rel, href, as) {
 }
 
 function preloadDonationPage() {
-  if (donationPreloadStarted) {
+  if (hasPreloadedDonationPage) {
     return;
   }
 
-  donationPreloadStarted = true;
+  hasPreloadedDonationPage = true;
   appendPreloadHint("prefetch", "donate.html");
   appendPreloadHint("preload", "styles.css", "style");
   appendPreloadHint("preload", "assets/donation-music.mp3", "audio");
   window.fetch?.("donate.html", { cache: "force-cache" }).catch(() => {});
 }
 
+// Short synthesized flourish used before opening the donation page. It avoids a
+// network sound dependency while still making the transition feel deliberate.
 function playDonationTransitionSfx() {
   const AudioContext = window.AudioContext || window.webkitAudioContext;
   if (!AudioContext) {
@@ -186,10 +195,12 @@ function runDonationTransition(link, event) {
 
   window.setTimeout(() => {
     window.location.href = link.href;
-  }, donationTransitionDuration);
+  }, donationTransitionMs);
 }
 
 function runArrivalTransition() {
+  // The Discover tab expands the extra library actions only after the browser has
+  // painted once; this prevents the older flicker that happened during navigation.
   const previousMode = sessionStorage.getItem("cantohub:last-mode");
   sessionStorage.setItem("cantohub:last-mode", currentMode);
 
@@ -220,8 +231,8 @@ function updateDonationScrollState() {
   }
 
   document.body.classList.add("is-donation-scrolling");
-  window.clearTimeout(donationScrollTimer);
-  donationScrollTimer = window.setTimeout(() => {
+  window.clearTimeout(donationScrollFadeTimer);
+  donationScrollFadeTimer = window.setTimeout(() => {
     document.body.classList.remove("is-donation-scrolling");
   }, 220);
 }
@@ -278,7 +289,7 @@ modeLinks.forEach((link, index) => {
       topbar?.classList.add("is-leaving-discover");
       window.setTimeout(() => {
         window.location.href = link.href;
-      }, transitionDuration);
+      }, modeTransitionMs);
       return;
     }
 
@@ -318,7 +329,7 @@ function runLibraryTransition(link, event) {
   topbar?.classList.add("is-switching");
   window.setTimeout(() => {
     window.location.href = link.href;
-  }, transitionDuration);
+  }, modeTransitionMs);
 }
 
 document.querySelectorAll('.action-links a, .action-menu nav a').forEach((link) => {

@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CantoHub | Cantonese Character Discovery</title>
+    <link rel="icon" type="image/svg+xml" href="assets/cantohub-favicon.svg" />
     <script>
       try {
         if (sessionStorage.getItem("cantohub:last-mode") && sessionStorage.getItem("cantohub:last-mode") !== "discover") {
@@ -12,7 +13,7 @@
       } catch {}
     </script>
     <link rel="prefetch" href="donate.html" />
-    <link rel="preload" href="assets/donation-music.mp3" as="audio" />
+    <link rel="preload" href="assets/hero-cantonese-discovery.webp" as="image" type="image/webp" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -56,7 +57,9 @@
       <section class="hero" id="hero" aria-labelledby="hero-title">
         <img
           class="hero-media"
-          src="assets/hero-cantonese-discovery.png"
+          src="assets/hero-cantonese-discovery.webp"
+          decoding="async"
+          fetchpriority="high"
           alt="Cinematic shelves of Traditional Chinese characters in a dark streaming-style interface"
         />
         <div class="hero-shade" aria-hidden="true"></div>
@@ -267,6 +270,7 @@
         and English definitions come from
         <a href="https://www.unicode.org/reports/tr38/">Unicode Unihan</a>.
       </p>
+      <p class="site-credit">Produced with love by Mile Tang :)</p>
     </footer>
 
     <a class="donation-bubble" href="donate.html" aria-label="Open donation page">

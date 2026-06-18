@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CantoHub Donate</title>
+    <link rel="icon" type="image/svg+xml" href="assets/cantohub-favicon.svg" />
     <script>
       try {
         if (sessionStorage.getItem("cantohub:donation-arriving") === "true") {
@@ -126,8 +127,8 @@
       const donationChoices = document.querySelectorAll(".donate-action");
       const donateBackButton = document.querySelector(".donate-back-mini");
       const donateBackLabel = donateBackButton?.querySelector("strong");
-      let wantsDonationMusic = true;
-      let donationConfirmTimer;
+      let shouldResumeMusic = true;
+      let confirmationStageTimer;
       const donatePanels = {
         site: {
           kicker: "How CantoHub works",
@@ -135,7 +136,7 @@
           body: `
             <p>CantoHub helps beginners explore Traditional Chinese characters through Hong Kong Cantonese pronunciation, English meanings, rarity labels, search, study order, and visual discovery shelves.</p>
             <p>The site is designed so someone who has never read a Chinese character can still start with shape, sound, meaning, and usefulness instead of being dropped into a confusing dictionary.</p>
-            <p>This project was made with AI assistance, but the direction, original ideas, design decisions, and learning goals came from the owner. It was vibe coded because the owner is still learning programming, then shaped through human feedback and iteration.</p>
+            <p>Produced with love by Mile Tang :)</p>
           `,
         },
         support: {
@@ -163,7 +164,7 @@
         }
 
         try {
-          wantsDonationMusic = true;
+          shouldResumeMusic = true;
           donationMusic.volume = 0.58;
           donationMusic.muted = false;
           await donationMusic.play();
@@ -174,13 +175,15 @@
       }
 
       function retryDonationMusic() {
-        if (!wantsDonationMusic || document.hidden || !donationMusic?.paused) {
+        if (!shouldResumeMusic || document.hidden || !donationMusic?.paused) {
           return;
         }
 
         startDonationMusic();
       }
 
+      // Browser autoplay rules can reject the first play() call. Retry only while
+      // the user has not pressed Pause, then stop asking once interaction succeeds.
       window.addEventListener("DOMContentLoaded", () => {
         startDonationMusic();
         window.setTimeout(retryDonationMusic, 250);
@@ -210,7 +213,7 @@
         if (donationMusic.paused) {
           await startDonationMusic();
         } else {
-          wantsDonationMusic = false;
+          shouldResumeMusic = false;
           donationMusic.pause();
           setMusicState(false);
         }
@@ -223,9 +226,9 @@
       function resetDonationConfirmation() {
         document.body.classList.remove("is-donation-selecting", "is-donation-confirming");
         donationChoices.forEach((button) => button.classList.remove("is-selected"));
-        if (donationConfirmTimer) {
-          window.clearTimeout(donationConfirmTimer);
-          donationConfirmTimer = null;
+        if (confirmationStageTimer) {
+          window.clearTimeout(confirmationStageTimer);
+          confirmationStageTimer = null;
         }
         if (donateBackLabel) {
           donateBackLabel.textContent = "Back";
@@ -252,17 +255,21 @@
         button.addEventListener("click", (event) => {
           event.preventDefault();
           closeDonatePanel();
+          document.body.classList.remove("is-donation-selecting", "is-donation-confirming");
+          document.body.offsetWidth;
           document.body.classList.add("is-donation-selecting");
-          document.body.classList.remove("is-donation-confirming");
           donationChoices.forEach((otherButton) => otherButton.classList.remove("is-selected"));
           button.classList.add("is-selected");
           donateBackButton?.setAttribute("aria-label", "Return to donation page");
-          if (donationConfirmTimer) {
-            window.clearTimeout(donationConfirmTimer);
+          if (confirmationStageTimer) {
+            window.clearTimeout(confirmationStageTimer);
           }
-          donationConfirmTimer = window.setTimeout(() => {
+          // The pause before the final state lets the selected option become the
+          // focus of the scene before the confirmation button appears.
+          confirmationStageTimer = window.setTimeout(() => {
             document.body.classList.add("is-donation-confirming");
-          }, 680);
+            confirmationStageTimer = null;
+          }, 520);
         });
       });
       donateBackButton?.addEventListener("click", (event) => {

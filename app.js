@@ -5,13 +5,13 @@
  *   - One engine, many pages. `init()` inspects which section containers exist in the DOM
  *     and only renders those, so the same script powers every page without per-page forks.
  *   - Data flows one way: the immutable Unicode/Unihan source data below + the generated
- *     `graphData` are transformed into lightweight "card" objects, held in `state`, and
- *     rendered into the DOM. UI events mutate `state`, then call the matching `render*`.
+ *     `graphData` are transformed into lightweight "card" objects, held in `appState`, and
+ *     rendered into the DOM. UI events mutate `appState`, then call the matching `render*`.
  *
  * Key data structures:
  *   - `unicodeBlocks`  : ordered list of Unicode block descriptors (id, range, metadata).
- *   - `state`          : the single source of truth for the current view (active filters,
- *                        block, pagination offset, and the persisted watchlist).
+ *   - `appState`      : the single source of truth for the current view (active filters,
+ *                       block, pagination offset, and the persisted watchlist).
  *   - `graphCardCache` / `byKey` maps : de-duplicate work and characters by key in O(1).
  *
  * User input (search box) is debounced, length-clamped, and stripped of control
@@ -677,11 +677,15 @@ const rarityFilters = [
 const graphCardCache = new Map();
 const graphSearchIndex = [];
 let rarityObserver;
+let shelfObserver;
 
-const state = {
+// Mutable UI state for the shared discovery engine. All rendering functions read
+// from here instead of reading scattered DOM values directly.
+const appState = {
   activeCategory: "All",
   activeRarity: "all",
   rarityVisibleLimit: 420,
+  shelfVisibleLimit: 12,
   activeBlockId: "cjk",
   offset: 0,
   pageSize: 160,
@@ -689,7 +693,9 @@ const state = {
   activeDialogItem: null
 };
 
-const dom = {
+// Cached DOM references used by the pages that load this shared script. Many of
+// these selectors are optional because different pages expose different sections.
+const appDom = {
   totalCount: document.querySelector("#totalCount"),
   blockCount: document.querySelector("#blockCount"),
   coreCount: document.querySelector("#coreCount"),
@@ -732,11 +738,11 @@ const dom = {
 };
 
 function activeDiscoveryFilter() {
-  return discoveryFilterGroups.find((filter) => filter.label === state.activeCategory) ?? discoveryFilterGroups[0];
+  return discoveryFilterGroups.find((filter) => filter.label === appState.activeCategory) ?? discoveryFilterGroups[0];
 }
 
 function shelfMatchesFilter(shelf) {
-  if (state.activeCategory === "All") {
+  if (appState.activeCategory === "All") {
     return true;
   }
   const shelfGroup = shelf.categoryGroup || shelf.category;
@@ -889,7 +895,7 @@ function rarityForItem(item) {
 }
 
 function activeRarityFilter() {
-  return rarityFilters.find((filter) => filter.key === state.activeRarity);
+  return rarityFilters.find((filter) => filter.key === appState.activeRarity);
 }
 
 function rarityCatalog() {
@@ -905,10 +911,10 @@ function rarityCatalog() {
 }
 
 function filterByActiveRarity(items) {
-  if (state.activeRarity === "all") {
+  if (appState.activeRarity === "all") {
     return items;
   }
-  return items.filter((item) => rarityForItem(item).key === state.activeRarity);
+  return items.filter((item) => rarityForItem(item).key === appState.activeRarity);
 }
 
 function chunkItems(items, size) {
@@ -1263,11 +1269,11 @@ function loadWatchlist() {
 }
 
 function saveWatchlist() {
-  localStorage.setItem("cantonese-watchlist", JSON.stringify(state.watchlist));
+  localStorage.setItem("cantonese-watchlist", JSON.stringify(appState.watchlist));
 }
 
 function isSaved(character) {
-  return state.watchlist.includes(character);
+  return appState.watchlist.includes(character);
 }
 
 function toggleSaved(character, force) {
@@ -1275,11 +1281,11 @@ function toggleSaved(character, force) {
   const shouldSave = typeof force === "boolean" ? force : !exists;
 
   if (shouldSave && !exists) {
-    state.watchlist.push(character);
+    appState.watchlist.push(character);
   }
 
   if (!shouldSave && exists) {
-    state.watchlist = state.watchlist.filter((item) => item !== character);
+    appState.watchlist = appState.watchlist.filter((item) => item !== character);
   }
 
   saveWatchlist();
@@ -1380,16 +1386,16 @@ function scrollCarousel(row, direction) {
 
 function renderStats() {
   const totalHan = unicodeBlocks.filter((block) => block.kind === "han").reduce((sum, block) => sum + countBlock(block), 0);
-  animateCount(dom.totalCount, totalHan, 1500);
-  animateCount(dom.blockCount, unicodeBlocks.length, 900);
-  animateCount(dom.coreCount, graphData?.meta?.traditionalNodeCount || cantoneseCards.length, 1300);
+  animateCount(appDom.totalCount, totalHan, 1500);
+  animateCount(appDom.blockCount, unicodeBlocks.length, 900);
+  animateCount(appDom.coreCount, graphData?.meta?.traditionalNodeCount || cantoneseCards.length, 1300);
 }
 
 function renderFilters() {
-  dom.beginnerGuide?.classList.toggle("is-hidden", state.activeCategory !== "Discover" || state.activeRarity !== "all");
+  appDom.beginnerGuide?.classList.toggle("is-hidden", appState.activeCategory !== "Discover" || appState.activeRarity !== "all");
 
-  // Build the chips once, then only update their active state on later calls so the
-  // active-state transition can animate and keyboard focus is preserved across clicks.
+  // Build the chips once, then only update active classes on later calls so the
+  // transition can animate and keyboard focus is preserved across clicks.
   if (!filterChips.length) {
     filterChips = discoveryFilterGroups.map((filter) => {
       const button = document.createElement("button");
@@ -1402,20 +1408,21 @@ function renderFilters() {
       });
       return button;
     });
-    dom.categoryFilters.replaceChildren(...filterChips);
+    appDom.categoryFilters.replaceChildren(...filterChips);
   }
 
   filterChips.forEach((button) => {
-    const isActive = button.dataset.category === state.activeCategory;
+    const isActive = button.dataset.category === appState.activeCategory;
     button.classList.toggle("is-active", isActive);
     button.setAttribute("aria-pressed", String(isActive));
   });
 }
 
 function selectDiscoveryCategory(label, shouldScroll = false) {
-  state.activeCategory = label;
-  state.activeRarity = "all";
-  state.rarityVisibleLimit = 420;
+  appState.activeCategory = label;
+  appState.activeRarity = "all";
+  appState.rarityVisibleLimit = 420;
+  appState.shelfVisibleLimit = 12;
   renderFilters();
   renderRarityFilters();
   renderFeatured();
@@ -1427,17 +1434,17 @@ function selectDiscoveryCategory(label, shouldScroll = false) {
 }
 
 function renderRarityFilters() {
-  dom.rarityFilters.forEach((button) => {
-    const isActive = button.dataset.rarityFilter === state.activeRarity;
+  appDom.rarityFilters.forEach((button) => {
+    const isActive = button.dataset.rarityFilter === appState.activeRarity;
     button.classList.toggle("is-active", isActive);
     button.setAttribute("aria-pressed", String(isActive));
   });
 }
 
 function filteredCards() {
-  const source = state.activeRarity === "all" ? cantoneseCards : rarityCatalog();
+  const source = appState.activeRarity === "all" ? cantoneseCards : rarityCatalog();
   const rarityFiltered = filterByActiveRarity(source);
-  if (state.activeCategory === "All" || state.activeRarity !== "all") {
+  if (appState.activeCategory === "All" || appState.activeRarity !== "all") {
     return rarityFiltered;
   }
   const activeGroups = activeDiscoveryFilter().groups;
@@ -1448,19 +1455,19 @@ function filteredCards() {
 function renderFeatured() {
   const firstDiscoveryRow = buildDiscoveryRows().find((row) => shelfMatchesFilter(row));
   const cards =
-    state.activeRarity === "all" && firstDiscoveryRow?.items?.length
+    appState.activeRarity === "all" && firstDiscoveryRow?.items?.length
       ? firstDiscoveryRow.items.slice(0, 24)
       : filteredCards().slice(0, 24);
-  dom.spotlightTitle.textContent = firstDiscoveryRow?.label ?? "Featured";
-  dom.spotlightMeta.textContent = firstDiscoveryRow?.note ?? "Characters selected from the current view.";
-  dom.featuredRow.replaceChildren(...cards.map((item, index) => makeCard(item, false, index)));
+  appDom.spotlightTitle.textContent = firstDiscoveryRow?.label ?? "Featured";
+  appDom.spotlightMeta.textContent = firstDiscoveryRow?.note ?? "Characters selected from the current view.";
+  appDom.featuredRow.replaceChildren(...cards.map((item, index) => makeCard(item, false, index)));
 }
 
 function buildRarityShelves() {
   const filter = activeRarityFilter();
   const label = filter?.label ?? "Rarity";
-  const matches = rarityCatalog().filter((item) => rarityForItem(item).key === state.activeRarity);
-  const visible = matches.slice(0, state.rarityVisibleLimit);
+  const matches = rarityCatalog().filter((item) => rarityForItem(item).key === appState.activeRarity);
+  const visible = matches.slice(0, appState.rarityVisibleLimit);
   const chunks = chunkItems(visible, 72);
 
   return {
@@ -1479,7 +1486,7 @@ function buildRarityShelves() {
 }
 
 function appendRarityLoader(shown, total) {
-  if (state.activeRarity === "all" || shown >= total) {
+  if (appState.activeRarity === "all" || shown >= total) {
     return;
   }
 
@@ -1490,10 +1497,10 @@ function appendRarityLoader(shown, total) {
       Load more ${formatNumber(Math.min(420, total - shown))} characters
     </button>
   `;
-  dom.shelves.append(loader);
+  appDom.shelves.append(loader);
 
   const loadMore = () => {
-    state.rarityVisibleLimit += 420;
+    appState.rarityVisibleLimit += 420;
     renderFeatured();
     renderShelves();
   };
@@ -1502,6 +1509,10 @@ function appendRarityLoader(shown, total) {
   button.addEventListener("click", loadMore);
 
   rarityObserver?.disconnect();
+  if (!("IntersectionObserver" in window)) {
+    return;
+  }
+
   rarityObserver = new IntersectionObserver((entries) => {
     if (entries.some((entry) => entry.isIntersecting)) {
       rarityObserver?.disconnect();
@@ -1511,8 +1522,44 @@ function appendRarityLoader(shown, total) {
   rarityObserver.observe(loader);
 }
 
+function appendShelfLoader(shown, total) {
+  if (shown >= total) {
+    return;
+  }
+
+  const loader = document.createElement("section");
+  loader.className = "shelf shelf-loader";
+  loader.innerHTML = `
+    <button type="button" class="secondary-action" id="loadMoreShelves">
+      Load more shelves (${formatNumber(total - shown)} left)
+    </button>
+  `;
+  appDom.shelves.append(loader);
+
+  const loadMoreShelves = () => {
+    appState.shelfVisibleLimit += 8;
+    renderShelves();
+  };
+
+  const button = loader.querySelector("#loadMoreShelves");
+  button.addEventListener("click", loadMoreShelves);
+
+  shelfObserver?.disconnect();
+  if (!("IntersectionObserver" in window)) {
+    return;
+  }
+
+  shelfObserver = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) {
+      shelfObserver?.disconnect();
+      loadMoreShelves();
+    }
+  }, { rootMargin: "620px" });
+  shelfObserver.observe(loader);
+}
+
 function shelfVariantClass(index) {
-  if (state.activeCategory === "Discover") {
+  if (appState.activeCategory === "Discover") {
     if (index === 0 || index === 5) {
       return " shelf-hero";
     }
@@ -1528,7 +1575,7 @@ function shelfVariantClass(index) {
     return index % 3 === 0 ? " shelf-spotlight" : "";
   }
 
-  if (state.activeCategory === "All") {
+  if (appState.activeCategory === "All") {
     return index % 5 === 0 ? " shelf-wide" : "";
   }
 
@@ -1537,12 +1584,13 @@ function shelfVariantClass(index) {
 
 function renderShelves() {
   rarityObserver?.disconnect();
+  shelfObserver?.disconnect();
 
-  if (state.activeRarity !== "all") {
+  if (appState.activeRarity !== "all") {
     const rarityData = buildRarityShelves();
     const shelfElements = rarityData.shelves.map((shelf, index) => {
       const section = document.createElement("section");
-      section.className = `shelf${state.activeCategory === "Discover" && index % 3 === 0 ? " shelf-spotlight" : ""}`;
+      section.className = `shelf${appState.activeCategory === "Discover" && index % 3 === 0 ? " shelf-spotlight" : ""}`;
       section.style.setProperty("--shelf-delay", `${Math.min(index, 8) * 36}ms`);
       section.innerHTML = `
         <div class="shelf-heading">
@@ -1550,11 +1598,11 @@ function renderShelves() {
           <p>${shelf.items.length} shown here · ${shelf.note}</p>
         </div>
       `;
-      section.append(createCarousel(shelf.label, shelf.items, `rarityRow-${state.activeRarity}-${index}`));
+      section.append(createCarousel(shelf.label, shelf.items, `rarityRow-${appState.activeRarity}-${index}`));
       return section;
     });
 
-    dom.shelves.replaceChildren(...shelfElements);
+    appDom.shelves.replaceChildren(...shelfElements);
     appendRarityLoader(rarityData.shown, rarityData.total);
     return;
   }
@@ -1567,12 +1615,13 @@ function renderShelves() {
     items: cantoneseCards.filter((item) => item.category === shelf.category)
   }));
 
-  const shelfElements = [...buildDiscoveryRows(), ...baseRows]
+  const matchingShelves = [...buildDiscoveryRows(), ...baseRows]
     .filter((shelf) => shelf.items?.length)
+    .filter(shelfMatchesFilter);
+
+  const visibleShelves = matchingShelves.slice(0, appState.shelfVisibleLimit);
+  const shelfElements = visibleShelves
     .map((shelf, index) => {
-      if (!shelfMatchesFilter(shelf)) {
-        return null;
-      }
       const section = document.createElement("section");
       section.className = `shelf${shelfVariantClass(index)}`;
       section.style.setProperty("--shelf-delay", `${Math.min(index, 8) * 36}ms`);
@@ -1583,17 +1632,18 @@ function renderShelves() {
         </div>
       `;
 
-      section.append(createCarousel(shelf.label, shelf.items, `shelfRow-${state.activeCategory.replace(/\W+/g, "-")}-${index}`));
+      section.append(createCarousel(shelf.label, shelf.items, `shelfRow-${appState.activeCategory.replace(/\W+/g, "-")}-${index}`));
 
       return section;
     })
     .filter(Boolean);
 
-  dom.shelves.replaceChildren(...shelfElements);
+  appDom.shelves.replaceChildren(...shelfElements);
+  appendShelfLoader(visibleShelves.length, matchingShelves.length);
 }
 
 function renderBlocks() {
-  dom.blockGrid.replaceChildren(
+  appDom.blockGrid.replaceChildren(
     ...unicodeBlocks.map((block) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -1633,7 +1683,7 @@ function sampleForBlock(block) {
 }
 
 function renderBlockSelect() {
-  dom.blockSelect.replaceChildren(
+  appDom.blockSelect.replaceChildren(
     ...unicodeBlocks.map((block) => {
       const option = document.createElement("option");
       option.value = block.id;
@@ -1641,14 +1691,14 @@ function renderBlockSelect() {
       return option;
     })
   );
-  dom.blockSelect.value = state.activeBlockId;
+  appDom.blockSelect.value = appState.activeBlockId;
 }
 
 function chooseBlock(blockId) {
-  state.activeBlockId = blockId;
-  state.offset = 0;
-  if (dom.blockSelect) {
-    dom.blockSelect.value = blockId;
+  appState.activeBlockId = blockId;
+  appState.offset = 0;
+  if (appDom.blockSelect) {
+    appDom.blockSelect.value = blockId;
   }
   try {
     sessionStorage.setItem("cantohub:active-block", blockId);
@@ -1657,18 +1707,18 @@ function chooseBlock(blockId) {
 }
 
 function activeBlock() {
-  return unicodeBlocks.find((block) => block.id === state.activeBlockId) ?? unicodeBlocks[0];
+  return unicodeBlocks.find((block) => block.id === appState.activeBlockId) ?? unicodeBlocks[0];
 }
 
 function renderStream() {
-  if (!dom.characterStream) {
+  if (!appDom.characterStream) {
     return;
   }
   const block = activeBlock();
   const codePoints = codePointsForBlock(block);
   const total = codePoints.length;
-  const startIndex = state.offset;
-  const endIndex = Math.min(total, startIndex + state.pageSize);
+  const startIndex = appState.offset;
+  const endIndex = Math.min(total, startIndex + appState.pageSize);
   const fragment = document.createDocumentFragment();
 
   for (let index = startIndex; index < endIndex; index += 1) {
@@ -1684,13 +1734,13 @@ function renderStream() {
     fragment.append(tile);
   }
 
-  dom.activeBlockName.textContent = block.name;
-  dom.activeBlockDescription.textContent = block.description;
-  dom.rangeMeta.textContent = `${formatRange(block)} · ${formatNumber(total)} positions`;
-  dom.characterStream.replaceChildren(fragment);
-  dom.prevPage.disabled = state.offset === 0;
-  dom.nextPage.disabled = endIndex >= total;
-  dom.pageMeta.textContent = `${formatNumber(startIndex + 1)}-${formatNumber(endIndex)} of ${formatNumber(total)}`;
+  appDom.activeBlockName.textContent = block.name;
+  appDom.activeBlockDescription.textContent = block.description;
+  appDom.rangeMeta.textContent = `${formatRange(block)} · ${formatNumber(total)} positions`;
+  appDom.characterStream.replaceChildren(fragment);
+  appDom.prevPage.disabled = appState.offset === 0;
+  appDom.nextPage.disabled = endIndex >= total;
+  appDom.pageMeta.textContent = `${formatNumber(startIndex + 1)}-${formatNumber(endIndex)} of ${formatNumber(total)}`;
 }
 
 function searchCards(query) {
@@ -1738,21 +1788,21 @@ function searchCards(query) {
 }
 
 function renderSearch() {
-  const query = sanitiseSearchQuery(dom.searchInput.value);
+  const query = sanitiseSearchQuery(appDom.searchInput.value);
   const results = searchCards(query);
-  const wasHidden = dom.searchResults.classList.contains("is-hidden");
+  const wasHidden = appDom.searchResults.classList.contains("is-hidden");
 
   if (!query) {
-    dom.searchResults.classList.add("is-hidden");
-    dom.searchGrid.replaceChildren();
-    dom.searchMeta.textContent = "";
+    appDom.searchResults.classList.add("is-hidden");
+    appDom.searchGrid.replaceChildren();
+    appDom.searchMeta.textContent = "";
     return;
   }
 
-  dom.searchResults.classList.remove("is-hidden");
-  dom.searchMeta.textContent = `${results.length} result${results.length === 1 ? "" : "s"}`;
+  appDom.searchResults.classList.remove("is-hidden");
+  appDom.searchMeta.textContent = `${results.length} result${results.length === 1 ? "" : "s"}`;
   if (wasHidden) {
-    requestAnimationFrame(() => dom.searchResults.scrollIntoView({ behavior: "smooth", block: "start" }));
+    requestAnimationFrame(() => appDom.searchResults.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
   if (!results.length) {
@@ -1760,54 +1810,54 @@ function renderSearch() {
     empty.className = "section-meta";
     empty.textContent = "No local match. Try a Cantonese particle, Jyutping, English meaning, or Unicode value.";
     empty.style.textAlign = "left";
-    dom.searchGrid.replaceChildren(empty);
+    appDom.searchGrid.replaceChildren(empty);
     return;
   }
 
-  dom.searchGrid.replaceChildren(...results.map((item, index) => makeCard(item, false, index)));
+  appDom.searchGrid.replaceChildren(...results.map((item, index) => makeCard(item, false, index)));
 }
 
 function openDialog(item) {
   const codePoint = getCodePoint(item.char);
   const block = Number.isFinite(codePoint) ? getBlockForCodePoint(codePoint) : null;
   const rarity = rarityForItem(item);
-  state.activeDialogItem = item;
+  appState.activeDialogItem = item;
 
-  dom.dialog.style.setProperty("--accent", rarity.color);
-  dom.dialog.style.setProperty("--rarity-color", rarity.color);
+  appDom.dialog.style.setProperty("--accent", rarity.color);
+  appDom.dialog.style.setProperty("--rarity-color", rarity.color);
   if (needsGlyphPlaceholder(item)) {
-    dom.dialogCharacter.innerHTML = glyphPlaceholderMarkup(item, "dialog");
+    appDom.dialogCharacter.innerHTML = glyphPlaceholderMarkup(item, "dialog");
   } else {
-    dom.dialogCharacter.textContent = item.char;
+    appDom.dialogCharacter.textContent = item.char;
   }
-  dom.dialogCategory.textContent = item.category;
-  dom.dialogTitle.textContent = needsGlyphPlaceholder(item) && Number.isFinite(codePoint) ? `Rare glyph ${hex(codePoint)}` : item.char;
-  dom.dialogMeaning.textContent = item.meaning;
-  dom.dialogJyutping.textContent = item.jyutping || "No Jyutping in local data";
-  dom.dialogUnicode.textContent = Number.isFinite(codePoint) ? `U+${hex(codePoint)}` : "Unknown";
-  dom.dialogBlock.textContent = block ? `${block.name} · ${formatRange(block)}` : "Outside configured blocks";
-  dom.dialogRarity.innerHTML = `<span class="rarity-pill rarity-${rarity.key}"><span aria-hidden="true">${rarity.icon}</span>${escapeHTML(rarity.label)}</span><small>${escapeHTML(rarity.description)}</small>`;
+  appDom.dialogCategory.textContent = item.category;
+  appDom.dialogTitle.textContent = needsGlyphPlaceholder(item) && Number.isFinite(codePoint) ? `Rare glyph ${hex(codePoint)}` : item.char;
+  appDom.dialogMeaning.textContent = item.meaning;
+  appDom.dialogJyutping.textContent = item.jyutping || "No Jyutping in local data";
+  appDom.dialogUnicode.textContent = Number.isFinite(codePoint) ? `U+${hex(codePoint)}` : "Unknown";
+  appDom.dialogBlock.textContent = block ? `${block.name} · ${formatRange(block)}` : "Outside configured blocks";
+  appDom.dialogRarity.innerHTML = `<span class="rarity-pill rarity-${rarity.key}"><span aria-hidden="true">${rarity.icon}</span>${escapeHTML(rarity.label)}</span><small>${escapeHTML(rarity.description)}</small>`;
   updateDialogSaveButton();
-  dom.copyCharacter.textContent = "Copy Character";
+  appDom.copyCharacter.textContent = "Copy Character";
 
-  if (typeof dom.dialog.showModal === "function") {
-    dom.dialog.showModal();
+  if (typeof appDom.dialog.showModal === "function") {
+    appDom.dialog.showModal();
   } else {
-    dom.dialog.setAttribute("open", "");
+    appDom.dialog.setAttribute("open", "");
   }
 }
 
 function closeDialog() {
-  if (dom.dialog.open) {
-    dom.dialog.close();
+  if (appDom.dialog.open) {
+    appDom.dialog.close();
   }
 }
 
 function updateDialogSaveButton() {
-  if (!state.activeDialogItem) {
+  if (!appState.activeDialogItem) {
     return;
   }
-  dom.saveCharacter.textContent = isSaved(state.activeDialogItem.char) ? "Saved" : "Add To List";
+  appDom.saveCharacter.textContent = isSaved(appState.activeDialogItem.char) ? "Saved" : "Add To List";
 }
 
 async function copyText(text) {
@@ -1827,37 +1877,38 @@ async function copyText(text) {
 }
 
 function renderWatchlist() {
-  if (!dom.watchlistGrid) {
+  if (!appDom.watchlistGrid) {
     return;
   }
-  if (!state.watchlist.length) {
+  if (!appState.watchlist.length) {
     const empty = document.createElement("p");
     empty.className = "section-meta";
     empty.textContent = "Saved characters will appear here.";
     empty.style.textAlign = "left";
-    dom.watchlistGrid.replaceChildren(empty);
+    appDom.watchlistGrid.replaceChildren(empty);
     return;
   }
 
-  dom.watchlistGrid.replaceChildren(...state.watchlist.map((character, index) => makeCard(getCardByCharacter(character), false, index)));
+  appDom.watchlistGrid.replaceChildren(...appState.watchlist.map((character, index) => makeCard(getCardByCharacter(character), false, index)));
 }
 
 function bindEvents() {
   // Debounce keystrokes so the result grid is rebuilt once the user pauses, not on
   // every character — important because each query scans the full character index.
-  dom.searchInput?.addEventListener("input", debounce(renderSearch, 140));
-  dom.clearSearch?.addEventListener("click", () => {
-    dom.searchInput.value = "";
+  appDom.searchInput?.addEventListener("input", debounce(renderSearch, 140));
+  appDom.clearSearch?.addEventListener("click", () => {
+    appDom.searchInput.value = "";
     renderSearch();
-    dom.searchInput.focus();
+    appDom.searchInput.focus();
   });
 
-  dom.rarityFilters.forEach((button) => {
+  appDom.rarityFilters.forEach((button) => {
     button.addEventListener("click", () => {
       const nextRarity = button.dataset.rarityFilter;
-      state.activeRarity = state.activeRarity === nextRarity ? "all" : nextRarity;
-      state.activeCategory = "All";
-      state.rarityVisibleLimit = 420;
+      appState.activeRarity = appState.activeRarity === nextRarity ? "all" : nextRarity;
+      appState.activeCategory = "All";
+      appState.rarityVisibleLimit = 420;
+      appState.shelfVisibleLimit = 12;
       renderFilters();
       renderRarityFilters();
       renderFeatured();
@@ -1866,7 +1917,7 @@ function bindEvents() {
     });
   });
 
-  dom.discoveryJumps.forEach((button) => {
+  appDom.discoveryJumps.forEach((button) => {
     button.addEventListener("click", () => {
       selectDiscoveryCategory(button.dataset.discoveryJump || "Discover", true);
     });
@@ -1882,43 +1933,43 @@ function bindEvents() {
     scrollCarousel(row, Number(button.dataset.carouselDirection || 1));
   });
 
-  dom.blockSelect?.addEventListener("change", (event) => chooseBlock(event.target.value));
+  appDom.blockSelect?.addEventListener("change", (event) => chooseBlock(event.target.value));
 
-  dom.prevPage?.addEventListener("click", () => {
-    state.offset = Math.max(0, state.offset - state.pageSize);
+  appDom.prevPage?.addEventListener("click", () => {
+    appState.offset = Math.max(0, appState.offset - appState.pageSize);
     renderStream();
   });
 
-  dom.nextPage?.addEventListener("click", () => {
+  appDom.nextPage?.addEventListener("click", () => {
     const block = activeBlock();
-    state.offset = Math.min(countBlock(block) - 1, state.offset + state.pageSize);
+    appState.offset = Math.min(countBlock(block) - 1, appState.offset + appState.pageSize);
     renderStream();
   });
 
-  dom.dialogClose?.addEventListener("click", closeDialog);
-  dom.dialog?.addEventListener("click", (event) => {
-    if (event.target === dom.dialog) {
+  appDom.dialogClose?.addEventListener("click", closeDialog);
+  appDom.dialog?.addEventListener("click", (event) => {
+    if (event.target === appDom.dialog) {
       closeDialog();
     }
   });
 
-  dom.copyCharacter?.addEventListener("click", async () => {
-    if (!state.activeDialogItem) {
+  appDom.copyCharacter?.addEventListener("click", async () => {
+    if (!appState.activeDialogItem) {
       return;
     }
-    await copyText(state.activeDialogItem.char);
-    dom.copyCharacter.textContent = "Copied";
+    await copyText(appState.activeDialogItem.char);
+    appDom.copyCharacter.textContent = "Copied";
   });
 
-  dom.saveCharacter?.addEventListener("click", () => {
-    if (!state.activeDialogItem) {
+  appDom.saveCharacter?.addEventListener("click", () => {
+    if (!appState.activeDialogItem) {
       return;
     }
-    toggleSaved(state.activeDialogItem.char, true);
+    toggleSaved(appState.activeDialogItem.char, true);
   });
 
-  dom.clearWatchlist?.addEventListener("click", () => {
-    state.watchlist = [];
+  appDom.clearWatchlist?.addEventListener("click", () => {
+    appState.watchlist = [];
     saveWatchlist();
     renderWatchlist();
     updateDialogSaveButton();
@@ -1938,18 +1989,18 @@ function init() {
     savedBlock = sessionStorage.getItem("cantohub:active-block");
   } catch {}
   if (savedBlock && unicodeBlocks.some((block) => block.id === savedBlock)) {
-    state.activeBlockId = savedBlock;
+    appState.activeBlockId = savedBlock;
   }
 
-  if (dom.totalCount) renderStats();
-  if (dom.categoryFilters) renderFilters();
-  if (dom.rarityFilters.length) renderRarityFilters();
-  if (dom.featuredRow) renderFeatured();
-  if (dom.shelves) renderShelves();
-  if (dom.blockGrid) renderBlocks();
-  if (dom.blockSelect) renderBlockSelect();
-  if (dom.characterStream) renderStream();
-  if (dom.watchlistGrid) renderWatchlist();
+  if (appDom.totalCount) renderStats();
+  if (appDom.categoryFilters) renderFilters();
+  if (appDom.rarityFilters.length) renderRarityFilters();
+  if (appDom.featuredRow) renderFeatured();
+  if (appDom.shelves) renderShelves();
+  if (appDom.blockGrid) renderBlocks();
+  if (appDom.blockSelect) renderBlockSelect();
+  if (appDom.characterStream) renderStream();
+  if (appDom.watchlistGrid) renderWatchlist();
   bindEvents();
 }
 

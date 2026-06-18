@@ -84,6 +84,7 @@ button {
   cursor: pointer;
 }
 
+/* Primary navigation: fixed glass island, mode tabs, and compact library actions. */
 .topbar {
   position: fixed;
   top: 0;
@@ -643,6 +644,7 @@ button {
   }
 }
 
+/* Discover hero: first-screen identity, stats, and dark character-library image. */
 .hero {
   position: relative;
   min-height: 66vh;
@@ -825,6 +827,7 @@ button {
   font-size: 0.9rem;
 }
 
+/* Search and discovery filters shared by the beginner route and all character shelves. */
 .search-band {
   position: sticky;
   top: var(--topbar-height);
@@ -1332,6 +1335,7 @@ button {
   gap: 18px;
 }
 
+/* Character cards: rarity colour, glyph display, definition, and saved-state affordance. */
 .poster-card {
   position: relative;
   display: flex;
@@ -1681,13 +1685,15 @@ button {
   box-shadow: 0 0 12px color-mix(in srgb, var(--rarity-color) 44%, transparent);
 }
 
-.rarity-loader {
+.rarity-loader,
+.shelf-loader {
   display: grid;
   place-items: center;
   padding: 6px 0 10px;
 }
 
-.rarity-loader .secondary-action {
+.rarity-loader .secondary-action,
+.shelf-loader .secondary-action {
   min-width: min(320px, 100%);
   border-radius: 999px;
 }
@@ -2042,6 +2048,12 @@ button {
   text-decoration: underline;
   text-decoration-color: rgba(255, 255, 255, 0.35);
   text-underline-offset: 3px;
+}
+
+.site-footer .site-credit {
+  margin-top: 14px;
+  color: rgba(255, 255, 255, 0.84);
+  font-weight: 800;
 }
 
 .character-dialog {
@@ -2970,6 +2982,7 @@ button {
   }
 }
 
+/* Sound-map page: canvas graph workspace and selected-character side panel. */
 .graph-page {
   background: #080808;
 }
@@ -3306,6 +3319,7 @@ button {
   }
 }
 
+/* Study page: ranked Traditional-character table with filters, counts, and TSV export. */
 .list-page {
   background: #080808;
 }
@@ -3549,6 +3563,7 @@ button {
   font-weight: 800;
 }
 
+/* Floating donation entry point. It stays visible but fades while the user scrolls. */
 .donation-bubble {
   position: fixed;
   right: 42px;
@@ -3724,6 +3739,7 @@ button {
   animation: donationArriveSettle 260ms var(--ease-out) both;
 }
 
+/* Donation scene: full-screen orange support page, music controls, and confirmation flow. */
 .donate-page {
   min-height: 100vh;
   overflow: hidden;
@@ -5190,6 +5206,517 @@ button {
 
 }
 
+/* Donation release polish: calmer ambient motion, cleaner selection flow, and stronger responsive sizing. */
+@keyframes donateCentreBurst {
+  0%,
+  100% {
+    opacity: 0.58;
+    transform: scale(1);
+    filter: saturate(1.02) brightness(1);
+  }
+
+  50% {
+    opacity: 0.78;
+    transform: scale(1.025);
+    filter: saturate(1.08) brightness(1.08);
+  }
+}
+
+@keyframes donateEdgeRayDrift {
+  0%,
+  100% {
+    opacity: 0.76;
+    transform: scale(1.02) translate3d(0, 0, 0);
+    filter: saturate(1.02);
+  }
+
+  50% {
+    opacity: 0.92;
+    transform: scale(1.055) translate3d(-0.35%, -0.25%, 0);
+    filter: saturate(1.1);
+  }
+}
+
+@keyframes donateWarmSweep {
+  0%,
+  100% {
+    opacity: 0.62;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  50% {
+    opacity: 0.78;
+    transform: translate3d(0.45%, 0.24%, 0) scale(1.018);
+  }
+}
+
+@keyframes donateGoldShine {
+  0%,
+  22% {
+    opacity: 0;
+    transform: translateX(-190%) skewX(-17deg);
+  }
+
+  36% {
+    opacity: 0.72;
+  }
+
+  54% {
+    opacity: 0.36;
+  }
+
+  78%,
+  100% {
+    opacity: 0;
+    transform: translateX(520%) skewX(-17deg);
+  }
+}
+
+@keyframes donationConfirmGlow {
+  0%,
+  100% {
+    transform: translate(-50%, 0) scale(1);
+    filter: brightness(1.05) saturate(1.08);
+  }
+
+  50% {
+    transform: translate(-50%, -3px) scale(1.025);
+    filter: brightness(1.18) saturate(1.18);
+  }
+}
+
+.donate-page,
+.donate-main,
+.donate-stage {
+  min-height: 100svh;
+}
+
+.donate-main,
+.donate-stage {
+  height: 100svh;
+}
+
+.donate-stage {
+  padding: clamp(22px, 3.2vh, 36px) clamp(24px, 3.2vw, 48px) clamp(18px, 2.6vh, 30px);
+  background:
+    radial-gradient(circle at 50% 53%, rgba(255, 255, 196, 0.96) 0 7%, rgba(255, 221, 40, 0.9) 10% 23%, rgba(255, 134, 0, 0.74) 41%, transparent 63%),
+    radial-gradient(ellipse at 50% 104%, rgba(83, 31, 0, 0.4) 0 25%, transparent 55%),
+    linear-gradient(103deg, #ef4d08 0%, #ff7400 25%, #ffc20d 52%, #ff8600 76%, #d93808 100%);
+}
+
+.donate-stage > * {
+  transition:
+    transform 460ms var(--ease-island),
+    opacity 300ms ease,
+    filter 380ms ease;
+}
+
+.donate-stage::before {
+  opacity: 0.82;
+  animation-duration: 12s;
+}
+
+.donate-stage::after {
+  opacity: 0.68;
+  animation-duration: 14s;
+}
+
+.donate-rays {
+  opacity: 0.58;
+  animation-duration: 8.8s;
+}
+
+.donate-copy {
+  top: clamp(18px, 4.5vh, 46px);
+  width: min(1040px, calc(100% - 56px));
+}
+
+.donate-copy h1 {
+  max-width: 12.5ch;
+  margin-inline: auto;
+  font-size: clamp(3.25rem, 5.8vw, 5.9rem);
+  text-wrap: balance;
+}
+
+.donate-copy p:last-child {
+  width: min(720px, 100%);
+  text-wrap: balance;
+}
+
+.donate-focus {
+  width: min(600px, 55vw);
+  margin-top: clamp(92px, 12vh, 136px);
+}
+
+.donate-emblem {
+  width: min(270px, 24vw);
+  box-shadow:
+    inset 0 9px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -15px 28px rgba(109, 23, 0, 0.18),
+    0 0 0 9px rgba(255, 204, 52, 0.42),
+    0 0 0 18px rgba(255, 245, 129, 0.13),
+    0 0 54px rgba(255, 246, 103, 0.5),
+    0 24px 0 rgba(118, 43, 0, 0.14),
+    0 38px 78px rgba(96, 30, 0, 0.32);
+}
+
+.donate-emblem::before {
+  inset: -54px;
+  opacity: 0.72;
+  filter: blur(7px);
+}
+
+.donate-float {
+  overflow: hidden;
+  min-width: clamp(260px, 19vw, 350px);
+  border-width: 5px;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.36),
+    inset 0 0 26px rgba(255, 234, 95, 0.14),
+    0 0 0 2px rgba(255, 126, 0, 0.2),
+    0 0 24px rgba(255, 222, 74, 0.32),
+    0 6px 0 rgba(109, 31, 0, 0.3),
+    0 22px 42px rgba(89, 27, 0, 0.28);
+}
+
+.donate-float::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 0 28%, rgba(255, 255, 255, 0.18) 42%, transparent 58%);
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+.donate-actions {
+  bottom: clamp(58px, 7.5vh, 88px);
+  gap: clamp(14px, 2vw, 28px);
+}
+
+.donate-action,
+.donate-action-primary {
+  width: min(392px, 30vw);
+}
+
+.donate-action {
+  min-height: clamp(128px, 14vh, 156px);
+  border-width: 7px;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.38),
+    0 7px 0 rgba(120, 36, 0, 0.32),
+    0 22px 42px rgba(80, 24, 0, 0.28);
+  transition:
+    transform 360ms var(--ease-island),
+    opacity 260ms ease,
+    box-shadow 260ms ease,
+    filter 260ms ease;
+}
+
+.donate-action::after {
+  inset: 58px 22px 18px;
+  border-width: 8px;
+  opacity: 0.06;
+}
+
+.donate-action-primary::before {
+  top: -18%;
+  bottom: -18%;
+  left: -44%;
+  width: 24%;
+  background:
+    linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2) 18%, rgba(255, 255, 255, 0.82) 48%, rgba(255, 245, 155, 0.58) 63%, transparent);
+  animation-duration: 4.6s;
+}
+
+.donate-action strong {
+  background: #fff800;
+  font-size: clamp(1.35rem, 1.62vw, 1.82rem);
+}
+
+.donate-action small {
+  font-size: clamp(0.78rem, 0.95vw, 0.95rem);
+}
+
+.donate-price {
+  font-size: clamp(1.28rem, 1.65vw, 1.75rem);
+}
+
+.donate-action:hover,
+.donate-action:focus-visible {
+  transform: translateY(-5px) scale(1.018);
+  box-shadow:
+    0 0 0 6px rgba(255, 244, 188, 0.38),
+    0 0 0 12px rgba(146, 73, 0, 0.12),
+    0 0 30px rgba(255, 231, 95, 0.58),
+    0 22px 42px rgba(0, 0, 0, 0.3);
+}
+
+.is-donation-selecting .donate-action:not(.is-selected) {
+  opacity: 0;
+  pointer-events: none;
+  filter: blur(8px) saturate(0.7) brightness(0.9);
+  transform: translateY(34px) scale(0.78);
+}
+
+.is-donation-selecting .donate-action.is-selected {
+  z-index: 10;
+  filter: brightness(1.12) saturate(1.16);
+  box-shadow:
+    0 0 0 7px rgba(255, 247, 193, 0.44),
+    0 0 0 14px rgba(146, 73, 0, 0.14),
+    0 0 48px rgba(255, 243, 91, 0.68),
+    0 26px 58px rgba(0, 0, 0, 0.34);
+}
+
+.is-donation-selecting .donate-once.is-selected {
+  transform: translate3d(calc(50% + 9px), -20px, 0) scale(1.07);
+}
+
+.is-donation-selecting .donate-monthly.is-selected {
+  transform: translate3d(calc(-50% - 9px), -20px, 0) scale(1.07);
+}
+
+.is-donation-confirming .donate-actions {
+  opacity: 0;
+  transform: translateY(28px) scale(0.9);
+  transition-duration: 260ms;
+}
+
+.is-donation-confirming .donate-action.is-selected {
+  opacity: 0;
+  transform: translateY(-20px) scale(1.03);
+}
+
+.donation-confirm-burst {
+  bottom: clamp(56px, 7.8vh, 88px);
+  width: min(620px, calc(100% - 48px));
+  min-height: 98px;
+}
+
+.donation-confirm-burst span {
+  min-height: 74px;
+  border-width: 9px;
+  box-shadow:
+    0 7px 0 rgba(143, 52, 0, 0.28),
+    0 22px 48px rgba(93, 32, 0, 0.3),
+    0 0 26px rgba(255, 244, 118, 0.28);
+}
+
+.is-donation-confirming .donation-confirm-burst {
+  bottom: clamp(74px, 8.8vh, 104px);
+  animation: donationConfirmGlow 1.9s ease-in-out infinite;
+}
+
+.is-donation-confirming .donation-confirm-burst::before {
+  opacity: 0.72;
+  transform: translate(-50%, -50%) scale(6.8);
+}
+
+.is-donation-selecting .donate-side-actions,
+.is-donation-selecting .donate-music {
+  opacity: 0.2;
+  filter: blur(1px) saturate(0.8);
+}
+
+.donate-side-actions button,
+.donate-back-mini,
+.donate-music button {
+  transition:
+    border-color 240ms ease,
+    box-shadow 240ms ease,
+    filter 240ms ease,
+    transform 240ms var(--ease-out),
+    opacity 240ms ease;
+}
+
+.donate-music button {
+  min-width: 166px;
+  overflow: hidden;
+}
+
+.music-equaliser,
+.music-equaliser b,
+.music-equaliser i {
+  transition-duration: 240ms;
+}
+
+.donate-modal {
+  transition: opacity 220ms ease;
+}
+
+.donate-modal-card {
+  border-width: 4px;
+  box-shadow:
+    inset 0 3px 0 rgba(255, 255, 255, 0.18),
+    0 6px 0 rgba(118, 37, 0, 0.32),
+    0 24px 64px rgba(62, 18, 0, 0.42);
+}
+
+@media (max-width: 1180px) {
+  .donate-copy {
+    width: min(760px, calc(100% - 460px));
+  }
+
+  .donate-action,
+  .donate-action-primary {
+    width: min(350px, 30vw);
+  }
+}
+
+@media (max-width: 920px) {
+  .donate-stage {
+    padding: 20px 16px 132px;
+  }
+
+  .donate-copy {
+    top: 18px;
+    width: min(620px, calc(100% - 32px));
+  }
+
+  .donate-copy .section-kicker {
+    min-height: 36px;
+    margin-bottom: 10px;
+    padding-inline: 16px;
+    font-size: 0.72rem;
+  }
+
+  .donate-copy h1 {
+    font-size: clamp(2.3rem, 8vw, 3.7rem);
+  }
+
+  .donate-copy p:last-child {
+    margin-top: 10px;
+    font-size: 0.95rem;
+  }
+
+  .donate-focus {
+    width: min(390px, 72vw);
+    margin-top: 110px;
+  }
+
+  .donate-emblem {
+    width: min(190px, 40vw);
+    font-size: clamp(4.6rem, 16vw, 7.2rem);
+  }
+
+  .donate-actions {
+    left: 50%;
+    right: auto;
+    bottom: 40px;
+    width: min(720px, calc(100% - 28px));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 0;
+    transform: translateX(-50%);
+  }
+
+  .donate-action,
+  .donate-action-primary {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .donate-action {
+    min-height: 112px;
+    grid-template-rows: 38px 1fr auto;
+    border-width: 5px;
+  }
+
+  .donate-action::after {
+    inset: 45px 12px 12px;
+    border-width: 6px;
+  }
+
+  .is-donation-selecting .donate-once.is-selected {
+    transform: translate3d(calc(50% + 5px), -14px, 0) scale(1.045);
+  }
+
+  .is-donation-selecting .donate-monthly.is-selected {
+    transform: translate3d(calc(-50% - 5px), -14px, 0) scale(1.045);
+  }
+
+  .is-donation-confirming .donation-confirm-burst {
+    bottom: 58px;
+  }
+
+  .donate-music button {
+    min-width: 154px;
+  }
+}
+
+@media (max-width: 560px) {
+  .donate-stage {
+    padding: 14px 12px 124px;
+  }
+
+  .donate-copy h1 {
+    font-size: clamp(2rem, 10.5vw, 2.9rem);
+  }
+
+  .donate-copy p:last-child {
+    display: none;
+  }
+
+  .donate-focus {
+    width: min(320px, 78vw);
+    margin-top: 86px;
+  }
+
+  .donate-emblem {
+    width: min(154px, 46vw);
+    border-width: 7px;
+  }
+
+  .donate-actions {
+    bottom: 30px;
+    gap: 8px;
+  }
+
+  .donate-action {
+    width: 100%;
+    min-height: 86px;
+    grid-template-rows: 28px 1fr auto;
+    border-width: 4px;
+  }
+
+  .donate-action strong {
+    padding: 7px 5px 1px;
+    font-size: clamp(0.78rem, 4vw, 1rem);
+  }
+
+  .donate-action small,
+  .donate-price {
+    font-size: clamp(0.6rem, 3.1vw, 0.76rem);
+  }
+
+  .is-donation-selecting .donate-action:not(.is-selected) {
+    transform: translateY(18px) scale(0.76);
+  }
+
+  .is-donation-confirming .donation-confirm-burst {
+    bottom: 54px;
+  }
+
+  .donation-confirm-burst span {
+    min-height: 58px;
+    border-width: 7px;
+  }
+
+  .donate-music {
+    top: 10px;
+    right: 10px;
+  }
+
+  .donate-music button {
+    min-width: 48px;
+    padding-right: 8px;
+  }
+
+  .donate-music strong {
+    display: none;
+  }
+}
+
 @media (max-width: 560px) {
   .donate-actions {
     align-items: stretch;
@@ -5234,6 +5761,382 @@ button {
     font-size: 0.62rem;
   }
 
+}
+
+/* Donation release final pass: balanced spacing, restrained glow, and consistent button choreography. */
+@keyframes donateGoldShine {
+  0%,
+  26% {
+    opacity: 0;
+    transform: translateX(-230%) skewX(-16deg);
+  }
+
+  38% {
+    opacity: 0.72;
+  }
+
+  48% {
+    opacity: 0.42;
+  }
+
+  68%,
+  100% {
+    opacity: 0;
+    transform: translateX(560%) skewX(-16deg);
+  }
+}
+
+.donate-copy {
+  z-index: 8;
+  top: clamp(18px, 3.2vh, 36px);
+}
+
+.donate-copy h1 {
+  max-width: 13ch;
+  font-size: clamp(3.1rem, 5.25vw, 5.35rem);
+  line-height: 0.94;
+  text-shadow:
+    0 4px 0 rgba(116, 48, 0, 0.24),
+    0 16px 34px rgba(105, 34, 0, 0.16);
+}
+
+.donate-copy p:last-child {
+  width: min(760px, 100%);
+  margin-top: 12px;
+  font-size: clamp(1.05rem, 1.45vw, 1.42rem);
+  line-height: 1.22;
+  text-shadow:
+    0 3px 0 rgba(116, 48, 0, 0.2),
+    0 10px 22px rgba(105, 34, 0, 0.14);
+}
+
+.donate-focus {
+  z-index: 2;
+  width: min(540px, 48vw);
+  margin-top: clamp(168px, 20vh, 224px);
+}
+
+.donate-emblem {
+  width: min(246px, 21vw);
+  box-shadow:
+    inset 0 8px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -12px 24px rgba(109, 23, 0, 0.16),
+    0 0 0 8px rgba(255, 211, 63, 0.34),
+    0 0 0 15px rgba(255, 249, 147, 0.1),
+    0 0 36px rgba(255, 236, 72, 0.34),
+    0 22px 0 rgba(118, 43, 0, 0.13),
+    0 34px 58px rgba(96, 30, 0, 0.28);
+}
+
+.donate-emblem::before {
+  inset: -38px;
+  opacity: 0.4;
+  filter: blur(12px);
+}
+
+.donate-float {
+  z-index: 4;
+}
+
+.donate-float::before {
+  opacity: 0.72;
+  transform: translateX(-18%) skewX(-16deg);
+}
+
+.donate-actions {
+  z-index: 10;
+  bottom: clamp(48px, 6.2vh, 72px);
+}
+
+.donate-action,
+.donate-action-primary {
+  width: min(430px, 31vw);
+}
+
+.donate-action {
+  min-height: clamp(136px, 14.8vh, 166px);
+  transition:
+    transform 320ms var(--ease-island),
+    opacity 240ms ease,
+    box-shadow 260ms ease,
+    filter 260ms ease;
+}
+
+.donate-action::after {
+  opacity: 0;
+}
+
+.donate-action-primary::before {
+  top: -28%;
+  bottom: -28%;
+  left: -34%;
+  width: 18%;
+  opacity: 0;
+  background:
+    linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12) 12%, rgba(255, 255, 255, 0.84) 46%, rgba(255, 245, 164, 0.62) 60%, transparent);
+  animation: donateGoldShine 4.1s ease-in-out infinite;
+}
+
+.donate-action-primary:nth-child(2)::before {
+  animation-delay: 1.15s;
+}
+
+.donate-action:hover::after,
+.donate-action:focus-visible::after {
+  opacity: 0.96;
+  border-color: rgba(255, 255, 255, 0.94);
+  background: linear-gradient(180deg, #fff928 0%, #fff20c 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.3),
+    0 0 22px rgba(255, 244, 92, 0.5);
+}
+
+.donate-action:hover::before,
+.donate-action:focus-visible::before,
+.is-donation-selecting .donate-action.is-selected::before {
+  animation-duration: 1.7s;
+}
+
+.is-donation-selecting .donate-action:not(.is-selected) {
+  opacity: 0;
+  filter: blur(10px) saturate(0.72) brightness(0.92);
+  transform: translateY(36px) scale(0.74);
+}
+
+.is-donation-selecting .donate-action.is-selected {
+  transition-duration: 360ms;
+}
+
+.is-donation-selecting .donate-once.is-selected {
+  transform: translate3d(calc(50% + 14px), -16px, 0) scale(1.06);
+}
+
+.is-donation-selecting .donate-monthly.is-selected {
+  transform: translate3d(calc(-50% - 14px), -16px, 0) scale(1.06);
+}
+
+.is-donation-confirming .donate-actions {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(42px) scale(0.84);
+}
+
+.is-donation-confirming .donate-focus {
+  margin-top: clamp(154px, 18vh, 204px);
+  opacity: 0.58;
+  filter: brightness(1.02) saturate(1.08);
+  transform: translateY(18px) scale(1.04);
+}
+
+.is-donation-confirming .donate-emblem {
+  box-shadow:
+    inset 0 8px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -12px 24px rgba(109, 23, 0, 0.12),
+    0 0 0 8px rgba(255, 235, 102, 0.22),
+    0 0 34px rgba(255, 242, 86, 0.28);
+}
+
+.is-donation-confirming .donate-emblem::before {
+  opacity: 0.26;
+  filter: blur(14px);
+}
+
+.is-donation-confirming .donation-confirm-burst {
+  bottom: clamp(58px, 6.4vh, 78px);
+}
+
+.is-donation-confirming .donation-confirm-burst::before {
+  opacity: 0.62;
+  transform: translate(-50%, -50%) scale(6.2);
+}
+
+@media (max-aspect-ratio: 4 / 3) and (min-width: 921px) {
+  .donate-copy h1 {
+    font-size: clamp(3rem, 5vw, 4.95rem);
+  }
+
+  .donate-copy p:last-child {
+    width: min(700px, 100%);
+    font-size: clamp(1rem, 1.35vw, 1.28rem);
+  }
+
+  .donate-focus {
+    margin-top: clamp(176px, 22vh, 238px);
+  }
+}
+
+@media (max-width: 1180px) {
+  .donate-copy {
+    width: min(760px, calc(100% - 64px));
+  }
+
+  .donate-focus {
+    margin-top: clamp(162px, 20vh, 214px);
+  }
+
+  .donate-float {
+    min-width: clamp(220px, 24vw, 300px);
+  }
+}
+
+@media (max-width: 920px) {
+  .donate-copy h1 {
+    font-size: clamp(2.25rem, 7.2vw, 3.4rem);
+  }
+
+  .donate-copy p:last-child {
+    width: min(560px, 100%);
+    font-size: 0.92rem;
+  }
+
+  .donate-focus {
+    width: min(360px, 70vw);
+    margin-top: clamp(140px, 21vh, 178px);
+  }
+
+  .donate-emblem {
+    width: min(168px, 36vw);
+  }
+
+  .donate-actions {
+    bottom: 34px;
+  }
+
+  .donate-action {
+    min-height: 104px;
+  }
+
+  .is-donation-selecting .donate-once.is-selected {
+    transform: translate3d(calc(50% + 6px), -12px, 0) scale(1.035);
+  }
+
+  .is-donation-selecting .donate-monthly.is-selected {
+    transform: translate3d(calc(-50% - 6px), -12px, 0) scale(1.035);
+  }
+}
+
+@media (max-width: 560px) {
+  .donate-copy {
+    top: 14px;
+    width: calc(100% - 24px);
+  }
+
+  .donate-copy .section-kicker {
+    min-height: 32px;
+    padding-inline: 14px;
+  }
+
+  .donate-copy h1 {
+    font-size: clamp(1.85rem, 9vw, 2.45rem);
+  }
+
+  .donate-focus {
+    width: min(280px, 76vw);
+    margin-top: 112px;
+  }
+
+  .donate-emblem {
+    width: min(132px, 38vw);
+  }
+
+  .donate-actions {
+    left: 10px !important;
+    right: 10px !important;
+    bottom: 30px;
+    display: grid !important;
+    width: calc(100vw - 20px) !important;
+    padding: 0 !important;
+    transform: none !important;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  }
+
+  .donate-action,
+  .donate-action-primary {
+    grid-column: auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+  }
+
+  .donate-action {
+    min-height: 78px;
+    grid-template-rows: 24px 1fr auto;
+  }
+
+  .donate-action::after {
+    display: none;
+  }
+
+  .donate-price {
+    font-size: clamp(0.58rem, 2.55vw, 0.72rem);
+  }
+
+  .donate-action strong {
+    padding: 6px 4px 1px;
+    font-size: clamp(0.63rem, 3.25vw, 0.84rem);
+    line-height: 1.02;
+    overflow-wrap: anywhere;
+  }
+
+  .donate-action small {
+    padding: 0 4px 8px;
+    font-size: clamp(0.5rem, 2.65vw, 0.68rem);
+    line-height: 1.05;
+    overflow-wrap: anywhere;
+  }
+
+  .is-donation-selecting .donate-once.is-selected,
+  .is-donation-selecting .donate-monthly.is-selected {
+    transform: translateY(-10px) scale(1.02);
+  }
+
+  .is-donation-confirming .donate-actions {
+    bottom: 126px;
+  }
+
+  .is-donation-confirming .donation-confirm-burst {
+    bottom: 48px;
+  }
+}
+
+@media (max-width: 420px) {
+  .donate-actions {
+    left: 12px !important;
+    right: 12px !important;
+    bottom: 18px;
+    width: calc(100vw - 24px) !important;
+    gap: 6px;
+    grid-template-columns: 1fr !important;
+  }
+
+  .donate-action {
+    min-height: 58px;
+    grid-template-rows: 18px 1fr auto;
+    border-width: 3px;
+  }
+
+  .donate-price {
+    font-size: 0.56rem;
+  }
+
+  .donate-action strong {
+    padding: 4px 4px 0;
+    font-size: 0.76rem;
+  }
+
+  .donate-action small {
+    padding-bottom: 6px;
+    font-size: 0.54rem;
+  }
+
+  .is-donation-selecting .donate-once.is-selected,
+  .is-donation-selecting .donate-monthly.is-selected {
+    transform: translateY(-6px) scale(1.01);
+  }
+
+  .is-donation-confirming .donate-actions {
+    bottom: 110px;
+  }
 }
 
 @media (max-width: 560px) {
@@ -5301,6 +6204,221 @@ button {
 
   .study-table {
     min-width: 820px;
+  }
+}
+
+/* Adaptive viewport pass: keeps the core UI usable in split-screen, short laptop,
+   tablet, and phone aspect ratios without changing the desktop identity. */
+.graph-layout {
+  grid-template-columns: minmax(0, 1fr) clamp(280px, 24vw, 340px);
+}
+
+.graph-canvas-shell {
+  min-height: 0;
+  height: clamp(420px, calc(100svh - var(--topbar-height) - 166px), 760px);
+  contain: layout paint;
+}
+
+#pronunciationGraph {
+  contain: strict;
+}
+
+@media (max-height: 760px) and (min-width: 861px) {
+  .hero {
+    min-height: 560px;
+    padding-top: calc(var(--topbar-height) + 24px);
+    padding-bottom: 32px;
+  }
+
+  .hero h1 {
+    font-size: clamp(3.3rem, 6vw, 4.8rem);
+  }
+
+  .stat-strip {
+    margin-top: 24px;
+  }
+
+  .graph-intro {
+    padding-top: calc(var(--topbar-height) + 20px);
+    padding-bottom: 18px;
+  }
+
+  .graph-intro h1,
+  .list-hero h1 {
+    font-size: clamp(2.7rem, 6vw, 4.7rem);
+  }
+
+  .graph-toolbar,
+  .list-toolbar {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .graph-canvas-shell {
+    height: clamp(360px, calc(100svh - var(--topbar-height) - 144px), 620px);
+  }
+
+  .graph-sidebar {
+    max-height: calc(100svh - var(--topbar-height) - 96px);
+  }
+}
+
+@media (max-width: 1050px) {
+  .graph-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .graph-canvas-shell {
+    height: min(68svh, 680px);
+    min-height: 380px;
+  }
+}
+
+@media (max-width: 700px) {
+  :root {
+    --topbar-height: 118px;
+  }
+
+  .topbar {
+    gap: 8px;
+    padding: 10px 14px;
+  }
+
+  .brand {
+    min-width: 0;
+  }
+
+  .brand-mark {
+    width: 32px;
+    height: 32px;
+  }
+
+  .nav-system {
+    border-radius: 15px;
+  }
+
+  .mode-tab {
+    min-height: 44px;
+    padding: 5px 4px;
+  }
+
+  .mode-copy small {
+    display: none !important;
+  }
+
+  .action-menu summary {
+    height: 44px;
+  }
+
+  .hero {
+    min-height: auto;
+    padding-top: calc(var(--topbar-height) + 28px);
+    padding-bottom: 34px;
+  }
+
+  .hero h1 {
+    font-size: clamp(2.8rem, 14vw, 4rem);
+  }
+
+  .stat-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .content-band,
+  .stream-band,
+  .search-band,
+  .table-section,
+  .graph-intro,
+  .graph-toolbar,
+  .graph-layout,
+  .list-hero,
+  .list-toolbar {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .graph-toolbar {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .graph-search,
+  .zoom-cluster {
+    grid-column: 1 / -1;
+  }
+
+  .zoom-cluster {
+    justify-content: stretch;
+  }
+
+  .zoom-cluster > * {
+    flex: 1 1 0;
+  }
+
+  .graph-canvas-shell {
+    height: 58svh;
+    min-height: 340px;
+  }
+
+  .graph-hint {
+    display: none;
+  }
+
+  .graph-stats,
+  .match-list {
+    grid-template-columns: 1fr;
+  }
+
+  .selected-details div {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+
+@media (max-width: 420px) {
+  :root {
+    --topbar-height: 96px;
+  }
+
+  .brand span:not(.brand-mark) {
+    display: none;
+  }
+
+  .topbar {
+    gap: 6px;
+    padding: 8px 12px;
+  }
+
+  .mode-copy strong {
+    display: none;
+  }
+
+  .mode-tab {
+    min-height: 38px;
+  }
+
+  .mode-glyph {
+    width: 26px;
+    height: 26px;
+  }
+
+  .action-menu summary {
+    width: 36px;
+    height: 38px;
+  }
+
+  .graph-intro h1,
+  .list-hero h1 {
+    font-size: clamp(2.3rem, 16vw, 3.1rem);
+  }
+
+  .graph-toolbar {
+    grid-template-columns: 1fr;
+  }
+
+  .graph-canvas-shell {
+    height: 54svh;
+    min-height: 300px;
   }
 }
 

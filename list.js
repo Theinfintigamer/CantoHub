@@ -1,3 +1,11 @@
+/**
+ * Study table controller.
+ *
+ * Converts the compact generated Cantonese dataset into ranked table rows, then
+ * applies search, stage filters, pagination, hidden-meaning practice mode, and
+ * TSV export. The ranking deliberately starts with practical Hong Kong Cantonese
+ * and school-grade characters before moving into rarer Unicode extension forms.
+ */
 const listData = window.CANTONESE_GRAPH_DATA;
 
 const listDom = {
@@ -25,7 +33,9 @@ const hkCoreCharacters = new Set([
   "搵", "諗", "瞓", "搭", "買", "賣", "靚", "攰", "叻", "啱", "快", "慢", "細", "大", "好"
 ]);
 
-const state = {
+// Page-local state. Keeping it in one object makes render() predictable: filters
+// change `listState`, then render() rebuilds the visible table from that state.
+const listState = {
   rows: [],
   filtered: [],
   page: 1,
@@ -35,8 +45,18 @@ const state = {
   statFrames: new WeakMap()
 };
 
+const MAX_LIST_SEARCH_LENGTH = 64;
+
 function formatNumber(value) {
   return value.toLocaleString("en-US");
+}
+
+function debounce(callback, delay = 120) {
+  let timerId;
+  return (...args) => {
+    window.clearTimeout(timerId);
+    timerId = window.setTimeout(() => callback(...args), delay);
+  };
 }
 
 function numberFromText(value) {
@@ -49,23 +69,23 @@ function animateCount(element, target, duration = 1000) {
   }
 
   const value = Number(target) || 0;
-  if (state.statValues.get(element) === value) {
+  if (listState.statValues.get(element) === value) {
     return;
   }
 
   const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const previousFrame = state.statFrames.get(element);
+  const previousFrame = listState.statFrames.get(element);
   if (previousFrame) {
     window.cancelAnimationFrame(previousFrame);
   }
 
   if (prefersReducedMotion) {
     element.textContent = formatNumber(value);
-    state.statValues.set(element, value);
+    listState.statValues.set(element, value);
     return;
   }
 
-  const from = state.statValues.has(element) ? numberFromText(element.textContent) : 0;
+  const from = listState.statValues.has(element) ? numberFromText(element.textContent) : 0;
   const start = performance.now();
   const easeOut = (progress) => 1 - Math.pow(1 - progress, 3);
 
@@ -75,15 +95,15 @@ function animateCount(element, target, duration = 1000) {
     element.textContent = formatNumber(current);
 
     if (progress < 1) {
-      state.statFrames.set(element, window.requestAnimationFrame(tick));
+      listState.statFrames.set(element, window.requestAnimationFrame(tick));
     } else {
       element.textContent = formatNumber(value);
-      state.statValues.set(element, value);
-      state.statFrames.delete(element);
+      listState.statValues.set(element, value);
+      listState.statFrames.delete(element);
     }
   }
 
-  state.statFrames.set(element, window.requestAnimationFrame(tick));
+  listState.statFrames.set(element, window.requestAnimationFrame(tick));
 }
 
 function characterFromHex(hex) {
@@ -101,6 +121,14 @@ function escapeHTML(value) {
 
 function definitionText(row) {
   return row.definition || "No English definition listed in Unihan.";
+}
+
+function sanitiseListSearch(rawValue) {
+  return String(rawValue ?? "")
+    .replace(/[\u0000-\u001F\u007F]/g, "")
+    .slice(0, MAX_LIST_SEARCH_LENGTH)
+    .trim()
+    .toLowerCase();
 }
 
 function blockWeight(block) {
@@ -122,6 +150,8 @@ function blockWeight(block) {
   return weights[block] ?? 20;
 }
 
+// Lower tier numbers appear earlier in the study table. The order is designed
+// for learning value first, then Unicode rarity, rather than raw codepoint order.
 function priorityFor(row) {
   if (hkCoreCharacters.has(row.char)) {
     return { tier: 0, label: "HK Core", stage: "hk-core" };
@@ -156,7 +186,7 @@ function priorityFor(row) {
 }
 
 function parseRows() {
-  state.rows = listData.chars.map((entry) => {
+  listState.rows = listData.chars.map((entry) => {
     const [hex, readings, initial, tone, block, hasSimplifiedVariant, definition = "", grade = "", core = "", strokes = ""] = entry;
     const row = {
       hex,
@@ -174,6 +204,7 @@ function parseRows() {
       strokes: Number(strokes) || ""
     };
     row.priority = priorityFor(row);
+    // Pre-computing one lowercase search string keeps filtering fast while users type.
     row.searchText = [
       row.char,
       row.hex,
@@ -190,7 +221,7 @@ function parseRows() {
     return row;
   });
 
-  state.rows.sort((a, b) => {
+  listState.rows.sort((a, b) => {
     if (a.priority.tier !== b.priority.tier) {
       return a.priority.tier - b.priority.tier;
     }
@@ -206,18 +237,18 @@ function parseRows() {
     return Number.parseInt(a.hex, 16) - Number.parseInt(b.hex, 16);
   });
 
-  state.rows.forEach((row, index) => {
+  listState.rows.forEach((row, index) => {
     row.rank = index + 1;
   });
-  state.filtered = state.rows;
+  listState.filtered = listState.rows;
 }
 
 function applyFilters() {
-  const query = listDom.search.value.trim().toLowerCase();
+  const query = sanitiseListSearch(listDom.search.value);
   const stage = listDom.stageFilter.value;
   const hexQuery = query.match(/^(?:u\+)?([0-9a-f]{4,6})$/i)?.[1]?.toUpperCase();
 
-  state.filtered = state.rows.filter((row) => {
+  listState.filtered = listState.rows.filter((row) => {
     if (stage === "defined" && !row.definition) {
       return false;
     }
@@ -233,32 +264,32 @@ function applyFilters() {
     return row.searchText.includes(query);
   });
 
-  state.page = 1;
+  listState.page = 1;
   render();
 }
 
 function renderStats() {
   animateCount(listDom.total, listData.meta.traditionalNodeCount, 1300);
-  animateCount(listDom.visible, state.filtered.length, 1150);
+  animateCount(listDom.visible, listState.filtered.length, 1150);
   animateCount(listDom.definitions, listData.meta.definitionCount, 1200);
   animateCount(listDom.grades, listData.meta.gradeCount, 950);
 }
 
 function render() {
   renderStats();
-  const totalPages = Math.max(1, Math.ceil(state.filtered.length / state.pageSize));
-  state.page = Math.min(state.page, totalPages);
-  const start = (state.page - 1) * state.pageSize;
-  const end = Math.min(start + state.pageSize, state.filtered.length);
-  const rows = state.filtered.slice(start, end);
+  const totalPages = Math.max(1, Math.ceil(listState.filtered.length / listState.pageSize));
+  listState.page = Math.min(listState.page, totalPages);
+  const start = (listState.page - 1) * listState.pageSize;
+  const end = Math.min(start + listState.pageSize, listState.filtered.length);
+  const rows = listState.filtered.slice(start, end);
 
   listDom.body.replaceChildren(...rows.map(renderRow));
-  listDom.pageSummary.textContent = state.filtered.length
-    ? `Rows ${formatNumber(start + 1)}-${formatNumber(end)} of ${formatNumber(state.filtered.length)}`
+  listDom.pageSummary.textContent = listState.filtered.length
+    ? `Rows ${formatNumber(start + 1)}-${formatNumber(end)} of ${formatNumber(listState.filtered.length)}`
     : "No matching rows";
-  listDom.pageMeta.textContent = `Page ${formatNumber(state.page)} of ${formatNumber(totalPages)}`;
-  listDom.prev.disabled = state.page <= 1;
-  listDom.next.disabled = state.page >= totalPages;
+  listDom.pageMeta.textContent = `Page ${formatNumber(listState.page)} of ${formatNumber(totalPages)}`;
+  listDom.prev.disabled = listState.page <= 1;
+  listDom.next.disabled = listState.page >= totalPages;
 }
 
 function renderRow(row) {
@@ -267,7 +298,7 @@ function renderRow(row) {
     <td class="rank-cell">${formatNumber(row.rank)}</td>
     <td class="study-character">${escapeHTML(row.char)}</td>
     <td><strong>${escapeHTML(row.readings)}</strong></td>
-    <td class="meaning-cell${state.hideMeanings ? " is-masked" : ""}">${escapeHTML(definitionText(row))}</td>
+    <td class="meaning-cell${listState.hideMeanings ? " is-masked" : ""}">${escapeHTML(definitionText(row))}</td>
     <td><span class="priority-badge">${escapeHTML(row.priority.label)}</span></td>
     <td>${row.strokes ? formatNumber(row.strokes) : "—"}</td>
     <td><code>U+${escapeHTML(row.hex)}</code></td>
@@ -276,15 +307,16 @@ function renderRow(row) {
 }
 
 function changePage(delta) {
-  state.page += delta;
+  listState.page += delta;
   render();
   document.querySelector(".table-section").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 async function copyVisibleRows() {
+  // TSV is used because it pastes cleanly into spreadsheets for testing evidence.
   const header = ["Rank", "Character", "Jyutping", "English Meaning", "Stage", "Strokes", "Unicode"];
   const lines = [header.join("\t")];
-  for (const row of state.filtered) {
+  for (const row of listState.filtered) {
     lines.push([
       row.rank,
       row.char,
@@ -320,7 +352,7 @@ async function copyText(text) {
 }
 
 function bindEvents() {
-  listDom.search.addEventListener("input", applyFilters);
+  listDom.search.addEventListener("input", debounce(applyFilters));
   listDom.clearSearch.addEventListener("click", () => {
     listDom.search.value = "";
     applyFilters();
@@ -328,12 +360,12 @@ function bindEvents() {
   });
   listDom.stageFilter.addEventListener("change", applyFilters);
   listDom.pageSize.addEventListener("change", () => {
-    state.pageSize = Number(listDom.pageSize.value);
-    state.page = 1;
+    listState.pageSize = Number(listDom.pageSize.value);
+    listState.page = 1;
     render();
   });
   listDom.hideMeanings.addEventListener("change", () => {
-    state.hideMeanings = listDom.hideMeanings.checked;
+    listState.hideMeanings = listDom.hideMeanings.checked;
     render();
   });
   listDom.prev.addEventListener("click", () => changePage(-1));
