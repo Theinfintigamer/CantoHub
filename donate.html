@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CantoHub Donate</title>
     <link rel="icon" type="image/svg+xml" href="assets/cantohub-favicon.svg" />
+    <!-- Runs before paint: if we arrived via the donation transition (the
+         flag nav.js sets in sessionStorage), add the donation-arriving
+         class so the gradient below shows immediately and the page doesn't
+         flash plain white first. try/catch guards private-mode storage. -->
     <script>
       try {
         if (sessionStorage.getItem("cantohub:donation-arriving") === "true") {
@@ -12,6 +16,10 @@
         }
       } catch {}
     </script>
+    <!-- Inline critical style for the arrival gradient. Kept inline (rather
+         than in styles.css) so it paints on the very first frame while the
+         stylesheet is still loading — that's what makes the warm "arrival"
+         glow feel seamless. -->
     <style>
       html.donation-arriving,
       html.donation-arriving body {
@@ -25,6 +33,27 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body class="donate-page">
+    <!--
+      ============================================================
+      CantoHub — donate.html (the donation / support page)
+      ------------------------------------------------------------
+      The "thank you for supporting" page, reached from the donation
+      bubble on every other page. It's intentionally a celebratory,
+      animated scene rather than a plain form.
+
+      This page is standalone: it does NOT load app.js / nav.js. All
+      its behaviour lives in the inline <script> at the bottom — the
+      background music player, the More Info / Why Donate info modal,
+      and the staged "select an amount -> confirm" animation. No real
+      payment is processed; this is a course project, so picking an
+      amount just plays the confirmation flourish.
+      ============================================================
+    -->
+
+    <!-- The whole donation scene. .donate-stage layers a lot of purely
+         decorative aria-hidden elements (rays, shards, particles, floating
+         cards) behind the real interactive content so screen readers skip
+         the eye-candy and only hear the meaningful copy and buttons. -->
     <main class="donate-main" aria-label="Donation page">
       <section class="donate-stage" aria-labelledby="donate-title">
         <div class="donate-rays" aria-hidden="true"></div>
@@ -51,6 +80,8 @@
           <small>CantoHub</small>
         </div>
 
+        <!-- The actual headline + pitch. This is the meaningful text of
+             the page, sitting on top of all the decorative layers above. -->
         <div class="donate-copy">
           <p class="section-kicker">Support the library</p>
           <h1 id="donate-title">Help Keep CantoHub Growing</h1>
@@ -64,11 +95,17 @@
           <div class="donate-emblem"><span>粵</span></div>
         </div>
 
+        <!-- Secondary buttons that open the info modal. The data-donate-panel
+             value ("site" / "support") picks which content block the inline
+             script loads into the modal. -->
         <div class="donate-side-actions" aria-label="Donation information">
           <button type="button" data-donate-panel="site">More Info</button>
           <button type="button" data-donate-panel="support">Why Donate?</button>
         </div>
 
+        <!-- The two donation choices (once / monthly). data-donation-choice
+             is read by the inline script, which then runs the staged
+             selection -> confirmation animation rather than charging anything. -->
         <div class="donate-actions" aria-label="Donation actions">
           <button class="donate-action donate-action-primary donate-once" type="button" data-donation-choice="once">
             <span class="donate-price">$2.10 AUD</span>
@@ -81,13 +118,23 @@
             <small>Monthly contribution</small>
           </button>
         </div>
+        <!-- The "Confirm Support" flourish that appears at the end of the
+             selection animation. Hidden until the script reveals it. -->
         <div class="donation-confirm-burst" aria-hidden="true">
           <span>Confirm Support</span>
         </div>
+        <!-- Back link to the home page. Doubles as a "cancel" during the
+             selection flow — the Esc key and this button both reset the
+             animation before actually navigating away (see inline script). -->
         <a class="donate-back-mini" href="index.html" aria-label="Return to CantoHub">
           <kbd>Esc</kbd>
           <strong>Back</strong>
         </a>
+        <!-- Background music player. Autoplay is attempted on load, but
+             browsers often block sound until the user interacts, so the
+             inline script retries and the #donationMusicToggle button is the
+             reliable manual fallback. The credit note keeps the borrowed
+             track properly attributed. -->
         <div class="donate-music">
           <audio id="donationMusic" src="assets/donation-music.mp3" loop preload="auto" autoplay></audio>
           <button id="donationMusicToggle" type="button" aria-pressed="false">
@@ -103,6 +150,10 @@
             All rights reserved; the music is not owned by CantoHub.
           </p>
         </div>
+        <!-- Info modal. Starts aria-hidden; the info buttons fill its title
+             (#donateModalTitle), kicker, and body (#donateModalBody) from the
+             donatePanels object in the inline script, then flip aria-hidden
+             to show it. role="dialog" + aria-modal mark it up properly. -->
         <div class="donate-modal" id="donateModal" aria-hidden="true">
           <button class="donate-modal-backdrop" type="button" data-donate-close aria-label="Close information panel"></button>
           <section class="donate-modal-card" role="dialog" aria-modal="true" aria-labelledby="donateModalTitle">
@@ -115,6 +166,11 @@
       </section>
     </main>
 
+    <!-- All of this page's behaviour lives here (donate.html doesn't use the
+         shared app.js). Three things, roughly in order below: (1) the music
+         player with autoplay-retry handling, (2) the info modal open/close,
+         and (3) the staged "pick an amount -> pause -> confirm" animation,
+         which is purely visual since no real payment happens. -->
     <script>
       const donationMusic = document.querySelector("#donationMusic");
       const donationMusicToggle = document.querySelector("#donationMusicToggle");

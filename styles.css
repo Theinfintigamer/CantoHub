@@ -1,28 +1,97 @@
+/* ============================================================
+   CantoHub — main stylesheet
+   ------------------------------------------------------------
+   This is the single stylesheet behind CantoHub, my Cantonese-
+   character learning site. The whole look is deliberately
+   "Netflix meets movie-poster shelf": a very dark theme where
+   characters are presented like films you can browse, save to a
+   watchlist, and study.
+
+   How the design system works:
+   - Everything is themed through CSS custom properties declared
+     once on :root (colours, easing curves, fonts, shadows). I
+     never hard-code a brand colour in a rule if a token exists —
+     that way the palette can be retuned in one place.
+   - The mood is dark-first (color-scheme: dark) with a warm
+     "gold" accent (--gold) and a Netflix-style red (--red) for
+     primary actions.
+   - Two font stacks: --font-cjk for the actual Chinese glyphs
+     (so they render with proper Hong Kong / Traditional shapes)
+     and --font-ui for all the Latin interface text.
+
+   How the file is organised (top to bottom):
+     1.  Theme tokens + view-transition setup
+     2.  Base / reset / element defaults
+     3.  Top navigation (glass island + mode tabs + page loader)
+     4.  Discover hero
+     5.  Search band + filter chips
+     6.  Content bands, beginner guide, curiosity strip
+     7.  Poster rows, carousels, poster cards + shelves
+     8.  Rarity legend, block cards, character stream
+     9.  Footer
+     10. Character dialog / modal
+     11. Keyframes (shared + donate page effects)
+     12. Graph page
+     13. Study table + pagination + donation scroll bubble
+     14. Donate page (stage, rays, particles, actions, music)
+     15. Responsive overrides + reduced-motion / accessibility
+     16. Library / watchlist header
+
+   Accessibility note: motion is used heavily for polish, so every
+   showy animation is wrapped up by a prefers-reduced-motion block
+   near the end that calms things down for users who ask for it.
+   ============================================================ */
+
+/* ============================================================
+   THEME TOKENS — colours, fonts, easing, and view transitions
+   The single source of truth for the palette. Tweak here, not
+   in individual rules.
+   ============================================================ */
 :root {
   color-scheme: dark;
+  /* Layered greys: --bg is the page floor, then progressively
+     lighter surfaces stack on top (panels, raised panels). */
   --bg: #070707;
   --bg-2: #101010;
   --panel: #171717;
   --panel-2: #202020;
+  /* Warm off-white text on near-black reads softer than pure
+     white-on-black, which can feel harsh. --muted/--soft step
+     the text down for secondary and tertiary copy. */
   --text: #f7f2e8;
   --muted: #b7ada0;
   --soft: #7b746e;
+  /* Hairline borders are translucent white so they pick up
+     whatever surface sits behind them instead of a fixed grey. */
   --line: rgba(255, 255, 255, 0.12);
   --line-strong: rgba(255, 255, 255, 0.2);
+  /* Brand accents: Netflix-ish red for primary CTAs, gold as the
+     warm highlight, jade/cyan reserved for data + graph touches. */
   --red: #e50914;
   --red-2: #ff3440;
   --gold: #e4b95f;
   --jade: #20c997;
   --cyan: #31c7d8;
+  /* The big soft drop shadow that gives cards/modals their
+     "floating poster" lift. */
   --shadow: 0 24px 80px rgba(0, 0, 0, 0.48);
   --topbar-height: 80px;
+  /* Custom easing curves. --ease-out is a snappy decelerate for
+     hovers; --ease-island is the springy curve the nav island and
+     loader use so they feel physical rather than mechanical. */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-island: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* CJK stack first lists Hong Kong / Traditional faces so the
+     characters get the correct regional shapes; serif is the last
+     resort fallback. */
   --font-cjk: "PingFang HK", "PingFang TC", "Noto Sans CJK TC", "Microsoft JhengHei", "Heiti TC", serif;
   --font-ui: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
+/* Opt the whole site into the native cross-document View
+   Transitions API so navigating between pages crossfades instead
+   of a hard cut. The named transitions below tune specific bits. */
 @view-transition {
   navigation: auto;
 }
@@ -36,6 +105,12 @@
   animation-timing-function: var(--ease-island);
 }
 
+/* ============================================================
+   BASE / RESET — box model, document defaults, shared elements
+   ============================================================ */
+
+/* border-box everywhere so padding/borders never blow out my
+   width calculations — saves a lot of layout headaches. */
 * {
   box-sizing: border-box;
 }
@@ -57,10 +132,13 @@ body {
   letter-spacing: 0;
 }
 
+/* On-brand red highlight when you select text on the page. */
 body::selection {
   background: rgba(229, 9, 20, 0.4);
 }
 
+/* Links inherit colour and drop the default underline — styling
+   is handled per-component instead of globally. */
 a {
   color: inherit;
   text-decoration: none;
@@ -74,6 +152,8 @@ code {
   color: #fff;
 }
 
+/* Form controls don't inherit font by default — force them to so
+   everything matches the UI stack instead of the browser default. */
 button,
 input,
 select {
@@ -83,6 +163,11 @@ select {
 button {
   cursor: pointer;
 }
+
+/* ============================================================
+   TOP NAV — fixed glass island, mode tabs, quick actions,
+   overflow menu, and the page-loading island
+   ============================================================ */
 
 /* Primary navigation: fixed glass island, mode tabs, and compact library actions. */
 .topbar {
@@ -97,9 +182,12 @@ button {
   gap: 20px;
   min-height: var(--topbar-height);
   padding: 12px 44px;
+  /* Translucent gradient + backdrop blur = the frosted "glass"
+     bar that lets the hero image bleed through underneath. */
   background: linear-gradient(180deg, rgba(7, 7, 8, 0.92), rgba(7, 7, 8, 0.72));
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   backdrop-filter: blur(20px) saturate(1.18);
+  /* Named so the bar persists smoothly across page navigations. */
   view-transition-name: site-topbar;
 }
 
@@ -118,6 +206,8 @@ button {
   transform: translateY(-1px);
 }
 
+/* The little square logo tile — uses the CJK font so the mark is
+   an actual Chinese glyph sitting in a red chip. */
 .brand-mark {
   display: grid;
   width: 34px;
@@ -131,6 +221,9 @@ button {
   line-height: 1;
 }
 
+/* The floating "island" that holds the mode tabs + quick actions.
+   It animates its width as the layout collapses, hence the width
+   transition on the springy island easing. */
 .nav-system {
   display: flex;
   align-items: center;
@@ -158,6 +251,10 @@ button {
   view-transition-name: nav-island;
 }
 
+/* The three top-level mode tabs (Discover / Study / Graph etc).
+   --active-index tracks which tab is current so the sliding pill
+   behind them (::before) knows how far to translate. isolate keeps
+   that pill's z-index local to this group. */
 .mode-tabs {
   --active-index: 0;
   position: relative;
@@ -170,6 +267,9 @@ button {
   isolation: isolate;
 }
 
+/* Drive the slider purely from markup state: :has() looks at
+   which tab is aria-current and updates --active-index, so no JS
+   is needed to move the highlight. */
 .mode-tabs:has(.mode-tab:nth-child(2)[aria-current="page"]) {
   --active-index: 1;
 }
@@ -178,6 +278,8 @@ button {
   --active-index: 2;
 }
 
+/* The sliding highlight pill itself. Sits at z-index -1 (behind the
+   tab labels) and translates by active-index * one-third width. */
 .mode-tabs::before {
   content: "";
   position: absolute;
@@ -193,6 +295,8 @@ button {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.11),
     0 12px 30px rgba(0, 0, 0, 0.24);
+  /* +2px accounts for the gap between tabs so the pill lands dead
+     centre on each one. */
   transform: translateX(calc(var(--active-index) * (100% + 2px)));
   transition:
     transform 360ms var(--ease-island),
@@ -229,6 +333,9 @@ button {
   background: rgba(255, 255, 255, 0.055);
 }
 
+/* Active tab stays transparent on purpose — the sliding ::before
+   pill is what visually marks "current", so the tab just brightens
+   its text to white. */
 .mode-tab.is-current,
 .mode-tab[aria-current="page"] {
   color: #fff;
@@ -263,6 +370,8 @@ button {
   line-height: 1.08;
 }
 
+/* Tab label + sublabel truncate with an ellipsis rather than
+   wrapping, so a tab never grows taller than its neighbours. */
 .mode-copy strong,
 .mode-copy small {
   overflow: hidden;
@@ -281,6 +390,9 @@ button {
   font-weight: 800;
 }
 
+/* Secondary nav links (e.g. Library / Watchlist). These collapse
+   away on scroll into the overflow menu — the max-width + opacity
+   transitions are what let them slide shut smoothly. */
 .quick-actions {
   display: flex;
   align-items: center;
@@ -334,6 +446,9 @@ button {
   box-shadow: inset 0 0 0 1px rgba(229, 9, 20, 0.28);
 }
 
+/* The "…" overflow menu (a <details>). Hidden by default (width 0,
+   scaled down) and only revealed once the inline quick-actions
+   collapse, so we never show both at once. */
 .action-menu {
   position: relative;
   display: block;
@@ -368,6 +483,8 @@ button {
     transform 220ms var(--ease-island);
 }
 
+/* Kill the default disclosure triangle so the summary reads as a
+   clean round button. */
 .action-menu summary::-webkit-details-marker {
   display: none;
 }
@@ -381,6 +498,8 @@ button {
   color: #fff;
 }
 
+/* The dropdown panel. z-index 25 keeps it above the topbar (z 20)
+   so it isn't clipped, and it reveals with a small entrance anim. */
 .action-menu nav {
   position: absolute;
   top: calc(100% + 10px);
@@ -425,6 +544,9 @@ button {
   box-shadow: inset 0 0 0 1px rgba(229, 9, 20, 0.32);
 }
 
+/* Full-screen loading veil shown during page transitions. z-index 60
+   puts it above everything. It's invisible + non-interactive until
+   .is-visible is toggled on, then it blurs the page behind it. */
 .page-loader {
   position: fixed;
   inset: 0;
@@ -448,6 +570,9 @@ button {
   backdrop-filter: blur(10px) saturate(1.18);
 }
 
+/* The little pill that floats in the centre of the loader — same
+   glass treatment as the nav island for visual consistency. It
+   eases up from slightly-below + scaled-down when shown. */
 .loader-island {
   display: grid;
   grid-template-columns: 42px minmax(0, auto) auto;
@@ -510,6 +635,8 @@ button {
   padding-left: 4px;
 }
 
+/* Three gold dots that pulse in sequence (the staggered delays
+   below) for a classic "loading…" rhythm. */
 .loader-dots i {
   display: block;
   width: 6px;
@@ -520,6 +647,7 @@ button {
   animation: loaderPulse 900ms ease-in-out infinite;
 }
 
+/* Offset each dot so the pulse travels left-to-right. */
 .loader-dots i:nth-child(2) {
   animation-delay: 120ms;
 }
@@ -535,6 +663,9 @@ button {
   pointer-events: auto;
 }
 
+/* Once the user scrolls (JS adds .is-scrolled), the bar gets more
+   opaque and grows a shadow so it lifts off the content beneath.
+   The rules below also collapse the inline links into the menu. */
 .topbar.is-scrolled {
   background: linear-gradient(180deg, rgba(7, 7, 8, 0.96), rgba(7, 7, 8, 0.84));
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.34);
@@ -569,6 +700,10 @@ button {
   animation: bubbleSettle 260ms var(--ease-island) both;
 }
 
+/* The is-leaving / is-entering / is-arrival-held state classes
+   below choreograph the nav as you navigate to/from the Discover
+   page, so the links and overflow menu swap in a controlled order
+   instead of popping. */
 .topbar.is-leaving-discover .action-links {
   max-width: 0;
   padding-left: 0;
@@ -631,6 +766,8 @@ button {
   transform: scale(0.96);
 }
 
+/* Below ~1180px there isn't room for the inline links, so drop
+   them entirely and always show the compact overflow menu. */
 @media (max-width: 1180px) {
   .action-links {
     display: none;
@@ -643,6 +780,10 @@ button {
     pointer-events: auto;
   }
 }
+
+/* ============================================================
+   HERO — the Discover landing screen (title, stats, backdrop)
+   ============================================================ */
 
 /* Discover hero: first-screen identity, stats, and dark character-library image. */
 .hero {
@@ -661,6 +802,10 @@ button {
   inset: 0;
 }
 
+/* Background photo of the character library. Pushed to the very
+   back (z -3), cover-fitted, and slowly drifting (heroDrift) so the
+   first screen feels alive rather than static. The 1.02 scale gives
+   the drift room to move without exposing edges. */
 .hero-media {
   z-index: -3;
   width: 100%;
@@ -672,6 +817,9 @@ button {
   animation: heroDrift 18s var(--ease-smooth) infinite alternate;
 }
 
+/* Dark gradient veil over the photo (z -2, above the image but
+   below the text) so the headline always stays legible. Fades
+   left-to-right and bottom-to-top into the page background. */
 .hero-shade {
   z-index: -2;
   background:
@@ -683,6 +831,9 @@ button {
   width: min(760px, 100%);
 }
 
+/* Stagger the hero's children in one after another (rise-in) by
+   giving each a slightly longer delay — a cheap, tasteful
+   "everything settles into place" entrance. */
 .hero-content > * {
   animation: riseIn 680ms var(--ease-out) both;
 }
@@ -712,6 +863,8 @@ button {
   text-transform: uppercase;
 }
 
+/* The giant CJK headline. CJK font + tight 0.96 line-height so the
+   big characters stack without gappy leading. */
 .hero h1 {
   margin: 0;
   font-family: var(--font-cjk);
@@ -736,6 +889,9 @@ button {
   margin-top: 26px;
 }
 
+/* Shared button base. Grouping these means every button type gets
+   the same height, radius and the same set of transition props, so
+   hovers feel uniform across the whole site. */
 .primary-action,
 .secondary-action,
 .text-button,
@@ -763,10 +919,13 @@ button {
   font-weight: 800;
 }
 
+/* The one loud red CTA per view. */
 .primary-action {
   background: var(--red);
 }
 
+/* Lift + brighten + cast a red glow on hover so it clearly reads as
+   the main thing to click. */
 .primary-action:hover,
 .primary-action:focus-visible {
   background: var(--red-2);
@@ -786,6 +945,9 @@ button {
   box-shadow: 0 14px 28px rgba(0, 0, 0, 0.22);
 }
 
+/* Three-up row of headline stats under the hero (characters
+   covered, etc). minmax(0,1fr) lets columns shrink evenly instead
+   of overflowing on narrow screens. */
 .stat-strip {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -813,6 +975,8 @@ button {
   transform: translateY(-2px);
 }
 
+/* tabular-nums keeps the big numbers monospaced so they don't
+   jitter sideways if the value updates. */
 .stat-strip dt {
   margin: 0 0 4px;
   color: #fff;
@@ -827,7 +991,14 @@ button {
   font-size: 0.9rem;
 }
 
+/* ============================================================
+   SEARCH + FILTER CHIPS — sticky search bar and the scrollable
+   row of filter pills used to slice the character library
+   ============================================================ */
+
 /* Search and discovery filters shared by the beginner route and all character shelves. */
+/* Sticks just under the fixed topbar (top: --topbar-height) as you
+   scroll. z-index 15 sits below the topbar (20) but above content. */
 .search-band {
   position: sticky;
   top: var(--topbar-height);
@@ -858,6 +1029,9 @@ button {
     box-shadow 180ms ease;
 }
 
+/* :focus-within lights up the whole pill (not just the raw input)
+   with a gold ring when you type — clearer focus state than the
+   browser default outline on the bare input. */
 .search-shell:focus-within {
   border-color: rgba(228, 185, 95, 0.5);
   background: #1d1a1f;
@@ -877,6 +1051,9 @@ button {
   color: #827970;
 }
 
+/* Horizontally scrollable chip rail. overscroll-behavior-inline
+   contains the scroll so swiping the chips doesn't also bounce the
+   whole page. Centred on wide screens (see the min-width query). */
 .filter-row {
   display: flex;
   justify-content: flex-start;
@@ -890,12 +1067,16 @@ button {
   scrollbar-width: thin;
 }
 
+/* Wide enough that all chips fit: centre them instead of
+   left-aligning so the rail looks balanced. */
 @media (min-width: 720px) {
   .filter-row {
     justify-content: center;
   }
 }
 
+/* Each filter pill. flex: 0 0 auto stops them squashing — they keep
+   their natural width and overflow into the scroll instead. */
 .filter-chip {
   flex: 0 0 auto;
   display: grid;
@@ -935,6 +1116,8 @@ button {
   font-weight: 850;
 }
 
+/* Hover and selected share the same red treatment so a hovered chip
+   previews what "active" will look like. */
 .filter-chip:hover,
 .filter-chip.is-active {
   background: rgba(229, 9, 20, 0.16);
@@ -946,11 +1129,15 @@ button {
   transform: translateY(-1px);
 }
 
+/* Quick squash on press for a tactile "button down" feel; the short
+   80ms override makes the press read instantly. */
 .filter-chip:active {
   transform: translateY(0) scale(0.96);
   transition-duration: 80ms;
 }
 
+/* Selected chip gets an inner outline + red glow, and a little
+   pop animation to confirm the click registered. */
 .filter-chip.is-active {
   box-shadow:
     inset 0 0 0 1px rgba(229, 9, 20, 0.32),
@@ -958,6 +1145,7 @@ button {
   animation: filter-chip-pop 220ms var(--ease-out);
 }
 
+/* Tiny overshoot-and-settle bounce when a chip becomes active. */
 @keyframes filter-chip-pop {
   0% {
     transform: scale(0.94);
@@ -970,6 +1158,7 @@ button {
   }
 }
 
+/* Respect reduced-motion: keep the chip's look, drop the bounce. */
 @media (prefers-reduced-motion: reduce) {
   .filter-chip.is-active {
     animation: none;
@@ -981,6 +1170,14 @@ button {
   color: rgba(255, 255, 255, 0.76);
 }
 
+/* ============================================================
+   CONTENT BANDS — the alternating horizontal sections that make
+   up the Discover page (beginner guide, curiosity strip, shelves)
+   ============================================================ */
+
+/* Each full-width section. scroll-margin-top keeps a heading clear
+   of the sticky topbar+search when you jump to it via anchor, and
+   sectionReveal fades the band up as it enters. */
 .content-band,
 .stream-band {
   min-width: 0;
@@ -996,11 +1193,16 @@ button {
   background: var(--band-bg);
 }
 
+/* Zebra-stripe the bands: every odd band gets a slightly lighter
+   floor so adjacent sections separate without hard dividers. */
 .content-band:nth-of-type(2n + 1) {
   --band-bg: #0b0b0b;
   background: var(--band-bg);
 }
 
+/* "New here?" beginner band. The two radial gradients drop a soft
+   gold glow top-left and a cool blue glow top-right over the dark
+   floor, so this onboarding section feels a touch warmer/inviting. */
 .beginner-guide {
   --band-bg: #0a0a0a;
   padding-top: 38px;
@@ -1024,6 +1226,9 @@ button {
   margin-bottom: 14px;
 }
 
+/* The four big "ways to explore" route tiles. The layered radial +
+   linear gradients build a subtle gold-corner glass card on the dark
+   base; overflow:hidden clips any decorative pseudo-content inside. */
 .discovery-routes button {
   position: relative;
   min-width: 0;
@@ -1177,6 +1382,8 @@ button {
   background: rgba(0, 0, 0, 0.24);
 }
 
+/* The big character preview tile inside each curiosity card — CJK
+   font at 2.6rem with a soft gold spotlight behind it. */
 .curiosity-strip span {
   display: grid;
   width: 72px;
@@ -1213,6 +1420,8 @@ button {
   margin-bottom: 18px;
 }
 
+/* Section titles scale fluidly with the viewport (clamp) so they
+   stay proportionate from phone to desktop without breakpoints. */
 .section-heading h2,
 .stream-header h2 {
   margin: 0;
@@ -1228,6 +1437,15 @@ button {
   text-align: right;
 }
 
+/* ============================================================
+   POSTER ROWS, CAROUSELS, CARDS + SHELVES — the Netflix-style
+   horizontally scrolling shelves of character "posters"
+   ============================================================ */
+
+/* A horizontal poster shelf. Cards are laid out as auto-flowing
+   grid columns (one per character) clamped between a min/max width
+   via the local tokens, so they keep poster proportions while the
+   row scrolls sideways. */
 .poster-row {
   --row-card-min: 340px;
   --row-card-max: 460px;
@@ -1241,12 +1459,15 @@ button {
   min-width: 0;
   overflow-x: auto;
   padding: 4px 0 20px;
+  /* Contain the sideways scroll, gently snap cards into view, and
+     keep a slim scrollbar so it doesn't dominate the dark shelf. */
   overscroll-behavior-inline: contain;
   scroll-snap-type: x proximity;
   scroll-behavior: smooth;
   scrollbar-width: thin;
 }
 
+/* WebKit scrollbar styling to match Firefox's thin bar above. */
 .poster-row::-webkit-scrollbar {
   height: 8px;
 }
@@ -1260,6 +1481,8 @@ button {
   background: rgba(255, 255, 255, 0.18);
 }
 
+/* Wrapper around a poster-row that adds the prev/next buttons and
+   the fading edge masks. */
 .carousel-shell {
   position: relative;
   width: 100%;
@@ -1268,6 +1491,10 @@ button {
   overflow: hidden;
 }
 
+/* Left/right fade overlays: gradients from the band background to
+   transparent so cards appear to dissolve at the shelf edges
+   instead of getting hard-cropped. pointer-events:none so they
+   don't block scrolling. They pick up the band's bg via var fallback. */
 .carousel-shell::before,
 .carousel-shell::after {
   content: "";
@@ -1289,6 +1516,8 @@ button {
   background: linear-gradient(270deg, var(--band-bg, var(--bg)), transparent);
 }
 
+/* The round prev/next arrows. z-index 4 puts them above the edge
+   fades (3); they're the same frosted-glass language as the nav. */
 .carousel-button {
   position: absolute;
   top: calc(50% - 10px);
@@ -1329,6 +1558,9 @@ button {
   right: 8px;
 }
 
+/* Non-scrolling variant: a responsive wrap grid of posters (used on
+   pages that show everything at once rather than a swipeable shelf).
+   auto-fill + minmax means columns reflow automatically. */
 .poster-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -1336,6 +1568,12 @@ button {
 }
 
 /* Character cards: rarity colour, glyph display, definition, and saved-state affordance. */
+/* The heart of the site: each character shown as a 16:9 "movie
+   poster". --rarity-color is set per-card (inline/by class) and
+   tints the border, corner glow and accents via color-mix, so one
+   variable drives the whole card's rarity colour. justify-content
+   pins the text to the bottom like a poster caption. cardReveal +
+   --card-delay let a shelf stagger its cards in. */
 .poster-card {
   position: relative;
   display: flex;
@@ -1365,6 +1603,8 @@ button {
     filter 180ms ease;
 }
 
+/* The coloured rarity "rule" along the top edge of the card —
+   that 3px bar is the quick visual cue for how rare a character is. */
 .poster-card::before {
   content: "";
   position: absolute;
@@ -1379,6 +1619,9 @@ button {
     opacity 180ms ease;
 }
 
+/* A diagonal bright streak parked off the left edge (invisible at
+   rest). On hover it sweeps across the card (cardGlassShine) for
+   that glossy "light catching a poster" gleam. */
 .poster-card::after {
   content: "";
   position: absolute;
@@ -1401,12 +1644,18 @@ button {
   transform: skewX(-18deg) translateX(0);
 }
 
+/* The rarest tier gets a permanent coloured aura even at rest so it
+   stands out on the shelf. */
 .poster-card.rarity-display-risk {
   box-shadow:
     0 16px 34px rgba(0, 0, 0, 0.34),
     0 0 28px color-mix(in srgb, var(--rarity-color) 24%, transparent);
 }
 
+/* Hover/focus: lift the card, scale it up slightly and stack several
+   shadows (black depth + red brand glow + a hint of the rarity
+   colour). focus-visible is included so keyboard users get the same
+   feedback as mouse hover. */
 .poster-card:hover,
 .poster-card:focus-visible {
   outline: 0;
@@ -1433,6 +1682,9 @@ button {
   animation: cardGlassShine 760ms var(--ease-out) both;
 }
 
+/* The large Chinese character itself, set top-right like the focal
+   art of a poster. Fluid clamp() size so it stays bold on any card
+   width; pointer-events:none so clicks pass through to the card. */
 .poster-main {
   position: absolute;
   top: 54px;
@@ -1458,6 +1710,8 @@ button {
   opacity: 1;
 }
 
+/* Fallback shown when a character has no rendered glyph art — a
+   dashed rarity-tinted frame so empty cards still look intentional. */
 .poster-main-placeholder {
   display: grid;
   width: min(180px, 44%);
@@ -1511,6 +1765,8 @@ button {
   text-transform: uppercase;
 }
 
+/* Romanisation / title line at the bottom-left of the card. Capped
+   at ~54% width so it never runs under the big glyph on the right. */
 .poster-title {
   display: block;
   position: relative;
@@ -1535,6 +1791,9 @@ button {
   overflow-wrap: anywhere;
 }
 
+/* The definition/mnemonic note. Clamped to 2 lines (the -webkit-box
+   line-clamp trick) so long definitions don't overflow the poster —
+   the full text shows in the character dialog instead. */
 .poster-note {
   margin-top: 7px;
   color: #d6cabd;
@@ -1566,6 +1825,9 @@ button {
   gap: 6px;
 }
 
+/* Small pill labels sitting top-left on the card (category tags +
+   rarity badges). Shared base so every pill is the same shape; the
+   rarity variants below recolour themselves from --rarity-color. */
 .poster-tag,
 .rarity-badge,
 .rarity-pill {
@@ -1597,6 +1859,9 @@ button {
   color: var(--rarity-color, #9b9b9b);
 }
 
+/* The bookmark/save indicator in the top-right corner — shows
+   whether the character is on the user's watchlist. Mostly hidden
+   until hover (see the reveal rule further down). */
 .save-badge {
   position: absolute;
   top: 10px;
@@ -1620,6 +1885,8 @@ button {
   transform: scale(1.06);
 }
 
+/* Vertical stack of shelves on a page, with generous breathing
+   room between each row. */
 .shelf-stack {
   display: grid;
   min-width: 0;
@@ -1627,6 +1894,10 @@ button {
   gap: 44px;
 }
 
+/* The colour key / filter for rarity tiers. Each button is themed
+   from its own --rarity-color so the legend literally shows the
+   palette it filters by. Negative top margin tucks it up under the
+   heading above. */
 .rarity-legend {
   display: flex;
   flex-wrap: wrap;
@@ -1698,6 +1969,10 @@ button {
   border-radius: 999px;
 }
 
+/* One shelf. --shelf-delay lets a page reveal shelves one after the
+   other as you scroll, rather than all at once. The shelf-hero /
+   shelf-wide / shelf-compact modifiers below just retune the card
+   size tokens so different shelves can feel bigger or denser. */
 .shelf {
   min-width: 0;
   max-width: 100%;
@@ -1797,6 +2072,8 @@ button {
   -webkit-line-clamp: 2;
 }
 
+/* Auto-append a little "Featured route" tag pill after a spotlight
+   shelf's heading via generated content — no extra markup needed. */
 .shelf-spotlight .shelf-heading h3::after {
   content: "Featured route";
   display: inline-flex;
@@ -1840,12 +2117,19 @@ button {
   text-align: right;
 }
 
+/* ============================================================
+   BLOCK CARDS + CHARACTER STREAM — the radical/topic blocks and
+   the dense "browse every character" grid with its paging controls
+   ============================================================ */
+
 .block-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
   gap: 14px;
 }
 
+/* Simpler info cards (e.g. radical groups). Cyan accent on hover to
+   set them apart from the red-accented poster cards. */
 .block-card {
   min-height: 186px;
   padding: 18px;
@@ -1891,6 +2175,8 @@ button {
   line-height: 1;
 }
 
+/* The "stream" section sits on a faint red-to-jade wash to give the
+   browse-everything area its own subtle identity. */
 .stream-band {
   background:
     linear-gradient(180deg, rgba(229, 9, 20, 0.08), rgba(32, 201, 151, 0.05)),
@@ -1954,6 +2240,9 @@ button {
   line-height: 1.4;
 }
 
+/* The compact glyph grid — small square tiles that auto-fill the
+   width. min-height holds the area open so paging between sets
+   doesn't make the layout jump. */
 .character-stream {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
@@ -2013,6 +2302,8 @@ button {
   font-weight: 800;
 }
 
+/* Dim + block disabled paging buttons (e.g. "prev" on the first
+   page) so it's obvious they're not actionable. */
 .icon-button:disabled {
   cursor: not-allowed;
   opacity: 0.42;
@@ -2030,6 +2321,12 @@ button {
   color: #fff;
 }
 
+/* ============================================================
+   FOOTER — credits and the small print at the bottom of pages
+   ============================================================ */
+
+/* Darkest surface on the site (#050505) so the footer reads as the
+   true end of the page. */
 .site-footer {
   padding: 34px 44px 46px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
@@ -2056,6 +2353,14 @@ button {
   font-weight: 800;
 }
 
+/* ============================================================
+   CHARACTER DIALOG — the native <dialog> modal that opens when you
+   pick a character: big glyph on the left, full details on the right
+   ============================================================ */
+
+/* The modal itself. Width clamps to the viewport with a 32px gutter
+   so it never touches the screen edges on mobile. Uses the native
+   <dialog>, so the browser handles focus trapping + Esc for free. */
 .character-dialog {
   width: min(820px, calc(100% - 32px));
   border: 1px solid var(--line-strong);
@@ -2066,6 +2371,7 @@ button {
   box-shadow: var(--shadow);
 }
 
+/* Dim + blur the page behind the open dialog to focus attention. */
 .character-dialog::backdrop {
   background: rgba(0, 0, 0, 0.76);
   backdrop-filter: blur(4px);
@@ -2086,12 +2392,16 @@ button {
   color: #fff;
 }
 
+/* Two-column modal: glyph panel (narrower) beside the detail copy
+   (wider). Collapses to one column in the mobile media queries. */
 .dialog-layout {
   display: grid;
   grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.2fr);
   min-height: 390px;
 }
 
+/* Left panel showing the character huge (10rem) over a rarity-tinted
+   spotlight gradient — same colour language as the poster cards. */
 .dialog-character {
   display: grid;
   place-items: center;
@@ -2154,6 +2464,8 @@ button {
   margin: 24px 0 0;
 }
 
+/* Definition-list rows in the modal: fixed 96px label column then a
+   flexible value, with a hairline divider between entries. */
 .detail-list div {
   display: grid;
   grid-template-columns: 96px 1fr;
@@ -2180,9 +2492,18 @@ button {
   line-height: 1.35;
 }
 
+/* Generic JS-toggled hide helper used across components. */
 .is-hidden {
   display: none;
 }
+
+/* ============================================================
+   KEYFRAMES — shared entrance/idle animations. The donate-page
+   effects live further down with the donate styles; these are the
+   site-wide ones (page/section/card reveals, loader, hero drift).
+   Every showy animation here is muted in the reduced-motion block
+   near the end of the file.
+   ============================================================ */
 
 @keyframes pageReveal {
   from {
@@ -2238,6 +2559,8 @@ button {
   }
 }
 
+/* Poster cards fade up and scale in from 98.5% — subtle enough to
+   feel like they "develop" onto the shelf rather than pop. */
 @keyframes cardReveal {
   from {
     opacity: 0;
@@ -2275,6 +2598,12 @@ button {
   }
 }
 
+/* --- Donate-page effect keyframes ---------------------------------
+   Everything from here down (donate*, donation*) powers the
+   celebratory donate page: rotating light rays, floating particles,
+   the "victory" burst on confirm, gold shimmer, and the equaliser.
+   They're declared up here with the other keyframes but only used by
+   the donate section much further down the file. ------------------ */
 @keyframes donateRaysDrift {
   to {
     transform: rotate(360deg) scale(1.04);
@@ -2656,11 +2985,19 @@ button {
   }
 }
 
+/* ============================================================
+   RESPONSIVE — tablet/phone overrides for the nav + discover page.
+   Note the --topbar-height bump: the bar stacks vertically here, so
+   the sticky offsets that depend on that token follow along
+   automatically.
+   ============================================================ */
 @media (max-width: 860px) {
   :root {
     --topbar-height: 142px;
   }
 
+  /* Stack the topbar vertically once it's too cramped to sit in a
+     single row. */
   .topbar {
     align-items: stretch;
     flex-direction: column;
@@ -2889,6 +3226,8 @@ button {
   }
 }
 
+/* Small-phone tier: tighten paddings/gaps and shrink the big hero
+   type so the discover page stays usable on narrow screens. */
 @media (max-width: 520px) {
   :root {
     --topbar-height: 136px;
@@ -2982,6 +3321,13 @@ button {
   }
 }
 
+/* ============================================================
+   GRAPH PAGE — the "sound map": an interactive <canvas> network of
+   characters that share a pronunciation, with a sticky toolbar and
+   a side panel describing the selected node. This is where the
+   jade/cyan accents come out to distinguish it from Discover.
+   ============================================================ */
+
 /* Sound-map page: canvas graph workspace and selected-character side panel. */
 .graph-page {
   background: #080808;
@@ -3014,6 +3360,8 @@ button {
   line-height: 1.55;
 }
 
+/* Search + filters + zoom controls for the graph. Sticks below the
+   topbar so it stays reachable while you pan around the canvas. */
 .graph-toolbar {
   position: sticky;
   top: var(--topbar-height);
@@ -3045,6 +3393,9 @@ button {
   min-height: 42px;
 }
 
+/* Two-column workspace: the canvas takes the flexible column, the
+   detail sidebar a fixed 340px. Collapses to one column on smaller
+   screens (see the graph media queries). */
 .graph-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
@@ -3053,6 +3404,9 @@ button {
   animation: sectionReveal 620ms var(--ease-out) 150ms both;
 }
 
+/* The canvas frame. Height is viewport-minus-chrome so the graph
+   fills the screen; overflow:hidden clips nodes dragged past the
+   edge. The 236px subtracts the topbar + toolbar heights. */
 .graph-canvas-shell {
   position: relative;
   min-height: 560px;
@@ -3074,6 +3428,9 @@ button {
   box-shadow: 0 28px 86px rgba(0, 0, 0, 0.58);
 }
 
+/* The actual graph canvas. grab/grabbing cursors signal it's
+   draggable; touch-action:none hands all touch gestures to the JS
+   pan/zoom logic instead of letting the browser scroll the page. */
 #pronunciationGraph {
   display: block;
   width: 100%;
@@ -3086,6 +3443,8 @@ button {
   cursor: grabbing;
 }
 
+/* "Drag to pan / scroll to zoom" hint chips floated over the canvas
+   corner. pointer-events:none so they never intercept a drag. */
 .graph-hint {
   position: absolute;
   left: 14px;
@@ -3106,6 +3465,9 @@ button {
   font-weight: 700;
 }
 
+/* Detail panel beside the canvas. Sticky + its own internal scroll
+   (max-height + overflow:auto) so it stays in view while the page
+   scrolls but never grows taller than the viewport. */
 .graph-sidebar {
   position: sticky;
   top: calc(var(--topbar-height) + 86px);
@@ -3165,6 +3527,8 @@ button {
   min-height: 120px;
 }
 
+/* Placeholder shown in the sidebar before any node is picked
+   ("Select a character to see its connections"). */
 .empty-state {
   display: block;
   color: var(--muted);
@@ -3216,6 +3580,8 @@ button {
   margin-top: 16px;
 }
 
+/* The list of characters connected to the selected node. Two-up
+   grid that scrolls internally once it gets long. */
 .match-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3264,6 +3630,8 @@ button {
   text-overflow: ellipsis;
 }
 
+/* The note spans both columns of the pill so a longer gloss can run
+   full width under the glyph + romanisation. */
 .match-pill small {
   grid-column: 1 / -1;
   color: #d8cec1;
@@ -3271,6 +3639,8 @@ button {
   line-height: 1.28;
 }
 
+/* Graph responsive: drop to a single column and unstick the sidebar
+   so it sits below the canvas rather than beside it. */
 @media (max-width: 1050px) {
   .graph-toolbar,
   .graph-layout {
@@ -3434,6 +3804,11 @@ button {
   white-space: nowrap;
 }
 
+/* ============================================================
+   STUDY TABLE — the frequency/priority study list, plus its
+   pagination bar and the floating donate bubble that lives here
+   ============================================================ */
+
 .table-section {
   padding: 28px 44px 52px;
   scroll-margin-top: 150px;
@@ -3469,6 +3844,8 @@ button {
   box-shadow: 0 28px 86px rgba(0, 0, 0, 0.54);
 }
 
+/* min-width forces a horizontal scroll (inside .table-shell) rather
+   than letting columns crush together on narrow screens. */
 .study-table {
   width: 100%;
   min-width: 940px;
@@ -3483,6 +3860,9 @@ button {
   vertical-align: top;
 }
 
+/* Sticky header row so the column labels stay visible while you
+   scroll a long study list. Needs a solid bg to cover rows passing
+   underneath. */
 .study-table th {
   position: sticky;
   top: 0;
@@ -3523,12 +3903,16 @@ button {
   line-height: 1.42;
 }
 
+/* Self-test mode: blur the meaning into an unreadable glow (the
+   text-shadow on transparent text) so you can quiz yourself. Also
+   non-selectable so you can't cheat by dragging to reveal it. */
 .meaning-cell.is-masked {
   color: transparent;
   text-shadow: 0 0 13px rgba(247, 242, 232, 0.42);
   user-select: none;
 }
 
+/* Reveal the answer on hover/focus. */
 .meaning-cell.is-masked:hover,
 .meaning-cell.is-masked:focus {
   color: #e7ded1;
@@ -3564,6 +3948,9 @@ button {
 }
 
 /* Floating donation entry point. It stays visible but fades while the user scrolls. */
+/* The little red/gold pill pinned bottom-right (z-index 35 keeps it
+   above content but below modals/loaders). Clicking it kicks off the
+   portal transition into the donate page. */
 .donation-bubble {
   position: fixed;
   right: 42px;
@@ -3633,12 +4020,20 @@ button {
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.72);
 }
 
+/* While the page is scrolling, dim/shrink the bubble so it gets out
+   of the way — but never if the user is actually hovering/focusing
+   it (the :not() guards). */
 .is-donation-scrolling .donation-bubble:not(:hover):not(:focus-visible) {
   opacity: 0.44;
   filter: saturate(0.88);
   transform: translateY(2px) scale(0.96);
 }
 
+/* Full-screen "portal" transition played when you tap the bubble: a
+   warm light blooms out from the bubble's position (the
+   --donation-origin-x/y vars, set by JS) and the brand mark launches
+   in, before the donate page takes over. z-index 90 covers
+   everything; pointer-events:none so it's purely decorative. */
 .donation-transition {
   position: fixed;
   inset: 0;
@@ -3739,7 +4134,23 @@ button {
   animation: donationArriveSettle 260ms var(--ease-out) both;
 }
 
+/* ============================================================
+   DONATE PAGE — the big celebratory "support CantoHub" scene. This
+   is deliberately the loudest screen on the site: a full-viewport
+   warm sunburst with rotating light rays, floating particles, gift
+   cards you can pick, an optional background-music toggle, and a
+   confirmation flow. Body-level state classes drive the choreography:
+     .is-donation-selecting  → a tier/amount is highlighted
+     .is-donation-confirming → the gift is confirmed (victory burst)
+   Many rules here are pure decoration (layered gradients building the
+   sunburst); the comments call out the ones that carry real meaning
+   (layout, the state transitions, stacking, accessibility). All the
+   motion is calmed in the reduced-motion block at the very end.
+   ============================================================ */
+
 /* Donation scene: full-screen orange support page, music controls, and confirmation flow. */
+/* Lock the page to one screen — no scrolling, no overscroll bounce —
+   so the donate "stage" behaves like a fixed scene, not a document. */
 .donate-page {
   min-height: 100vh;
   overflow: hidden;
@@ -3753,6 +4164,10 @@ button {
   overflow: hidden;
 }
 
+/* The stage: the centred sunburst backdrop everything sits on. The
+   stacked radial/linear gradients paint the glowing orange-to-gold
+   sun. isolate creates a stacking context so all the z-indexed ray
+   layers (::before/::after at -2, .donate-rays at -1) stay contained. */
 .donate-stage {
   position: relative;
   display: grid;
@@ -3775,6 +4190,10 @@ button {
     filter 420ms ease;
 }
 
+/* Two decorative ray layers behind the content (z -2). They spin/
+   sweep slowly via the donate* keyframes. transform-origin 50% 52%
+   matches the sun's centre; will-change hints the compositor since
+   these animate continuously. */
 .donate-stage::before,
 .donate-stage::after {
   content: "";
@@ -3809,6 +4228,9 @@ button {
   animation: donateWarmSweep 10.5s ease-in-out infinite;
 }
 
+/* The brightest sunburst ray layer, just behind the content (z -1).
+   Pulses with donateCentreBurst, and the state classes below crank
+   its brightness/scale when a gift is being selected/confirmed. */
 .donate-rays {
   position: absolute;
   inset: 0;
@@ -3822,6 +4244,8 @@ button {
   animation: donateCentreBurst 5.8s ease-in-out infinite;
 }
 
+/* The "Thank you!" stamp that pops up on confirm. Hidden (opacity 0,
+   nudged down + scaled) until .is-donation-confirming animates it in. */
 .donation-confirm-burst {
   position: absolute;
   left: 50%;
@@ -3878,6 +4302,9 @@ button {
     0 24px 54px rgba(93, 32, 0, 0.34);
 }
 
+/* When a gift is being chosen or confirmed, intensify the rays:
+   speed up the spin, brighten, and scale them out so the whole scene
+   visibly "reacts" to the user's choice. */
 .is-donation-selecting .donate-stage::before,
 .is-donation-selecting .donate-rays,
 .is-donation-confirming .donate-stage::before,
@@ -3952,6 +4379,10 @@ button {
   transform: translate(-50%, -50%) scale(8.4);
 }
 
+/* Two decorative overlay layers full of floating bits: glowing
+   sparks (.donate-particles) and drifting light "shards"
+   (.donate-cel-shards). Both sit just over the backdrop (z 0) and
+   ignore pointer events so they never block the gift buttons. */
 .donate-particles,
 .donate-cel-shards {
   position: absolute;
@@ -3961,6 +4392,9 @@ button {
   pointer-events: none;
 }
 
+/* Each spark reads its position/size/speed from per-element custom
+   properties (set by the nth-child rules below), so one rule defines
+   the look and the data lives in the variables. */
 .donate-particles i {
   position: absolute;
   display: block;
@@ -3979,6 +4413,10 @@ button {
   animation-delay: var(--particle-delay, 0s);
 }
 
+/* Per-spark placement data. The scattered positions, sizes and the
+   negative (pre-rolled) delays are hand-tuned so the field looks
+   random and is already mid-animation on load rather than all
+   starting together. */
 .donate-particles i:nth-child(1) { --particle-left: 9%; --particle-top: 72%; --particle-size: 7px; --particle-drift: 28px; --particle-speed: 6.4s; --particle-delay: -1.3s; }
 .donate-particles i:nth-child(2) { --particle-left: 17%; --particle-top: 39%; --particle-size: 5px; --particle-drift: -18px; --particle-speed: 5.6s; --particle-delay: -3.2s; }
 .donate-particles i:nth-child(3) { --particle-left: 29%; --particle-top: 82%; --particle-size: 8px; --particle-drift: 22px; --particle-speed: 7.2s; --particle-delay: -2.1s; }
@@ -3992,6 +4430,9 @@ button {
 .donate-particles i:nth-child(11) { --particle-left: 24%; --particle-top: 58%; --particle-size: 4px; --particle-drift: 16px; --particle-speed: 5.9s; --particle-delay: -5s; }
 .donate-particles i:nth-child(12) { --particle-left: 77%; --particle-top: 78%; --particle-size: 6px; --particle-drift: -26px; --particle-speed: 7s; --particle-delay: -0.9s; }
 
+/* The angular light shards — clip-path carves each rectangle into a
+   slanted sliver, mix-blend screen makes them glow against the warm
+   backdrop. Same data-in-variables pattern as the sparks. */
 .donate-cel-shards i {
   position: absolute;
   display: block;
@@ -4016,6 +4457,9 @@ button {
 .donate-cel-shards i:nth-child(5) { --shard-left: 43%; --shard-top: 19%; --shard-width: 105px; --shard-height: 28px; --shard-rotate: 8deg; --shard-x: 14px; --shard-y: 8px; --shard-speed: 8.8s; --shard-delay: -5.2s; }
 .donate-cel-shards i:nth-child(6) { --shard-left: 52%; --shard-top: 83%; --shard-width: 120px; --shard-height: 30px; --shard-rotate: -10deg; --shard-x: -18px; --shard-y: -8px; --shard-speed: 7.4s; --shard-delay: -0.7s; }
 
+/* Headline block pinned near the top of the stage, horizontally
+   centred with the classic left:50% + translateX(-50%) trick. z 2
+   keeps it above the rays and particles. */
 .donate-copy {
   position: absolute;
   top: 4.8%;
@@ -4047,6 +4491,8 @@ button {
     0 5px 0 rgba(98, 28, 4, 0.42),
     0 12px 24px rgba(91, 24, 0, 0.26);
   text-shadow: 0 2px 0 rgba(69, 16, 0, 0.38);
+  /* Tiny rotation + the stacked "0 5px 0" shadow give the kicker a
+     hand-placed sticker / 3D-button feel rather than a flat label. */
   transform: rotate(-0.8deg);
 }
 
@@ -4082,6 +4528,10 @@ button {
     transform 560ms var(--ease-island);
 }
 
+/* The centrepiece: a big rounded-diamond badge with the CantoHub
+   glyph. It's rotated 45deg into a diamond, so its inner <span> is
+   counter-rotated -45deg (below) to keep the character upright. The
+   long box-shadow list is layered rings + outer glow + drop shadow. */
 .donate-emblem {
   position: relative;
   z-index: 2;
@@ -4111,6 +4561,8 @@ button {
   animation: donateEmblemFloat 4.8s var(--ease-smooth) infinite alternate;
 }
 
+/* Counter-rotate the glyph so it sits upright inside the tilted
+   diamond badge. */
 .donate-emblem span {
   transform: rotate(-45deg) translateY(-0.02em);
 }
@@ -4126,6 +4578,9 @@ button {
   filter: blur(3px);
 }
 
+/* The little info cards that hover around the emblem (e.g. "Maps",
+   "Lessons"). Positioned individually by the donate-float-one..four
+   rules; this is the shared chunky-comic-card styling. */
 .donate-float {
   position: absolute;
   z-index: 1;
@@ -4402,6 +4857,11 @@ button {
   transform: translate3d(16px, 8px, 0) rotate(-8deg) scale(1.06);
 }
 
+/* The row of gift/amount buttons anchored near the bottom of the
+   stage. The 1fr | auto | auto | 1fr columns push the two real
+   buttons into the centre while the flexible side columns soak up
+   the slack. pointer-events:none here (re-enabled on the buttons)
+   lets clicks fall through the empty side gutters. */
 .donate-actions {
   position: absolute;
   left: 0;
@@ -4422,6 +4882,11 @@ button {
     bottom 480ms var(--ease-island);
 }
 
+/* A single gift button, styled like a chunky arcade/comic ticket:
+   thick orange border, bright yellow face, and a 3D "0 8px 0"
+   bottom edge. pointer-events:auto re-enables clicks (the parent
+   row disabled them). The selected-state rules much further down
+   light it up when chosen. */
 .donate-action {
   position: relative;
   display: grid;
@@ -4466,6 +4931,8 @@ button {
     transform 180ms var(--ease-out);
 }
 
+/* Endlessly looping gold shine that sweeps across the primary gift
+   button to draw the eye to it (the recommended option). */
 .donate-action-primary::before {
   content: "";
   position: absolute;
@@ -4574,11 +5041,16 @@ button {
     #fff800;
 }
 
+/* SELECTING state: fade the gift buttons you didn't pick so the
+   chosen one stands out... */
 .is-donation-selecting .donate-action:not(.is-selected) {
   opacity: 0.62;
   filter: saturate(0.88) brightness(0.92);
 }
 
+/* ...and pop the selected one forward (z 8) with a bright halo. The
+   donate-once / donate-monthly transforms below slide the chosen
+   card toward centre-stage while the loser drifts aside. */
 .is-donation-selecting .donate-action.is-selected {
   z-index: 8;
   border-color: rgba(255, 255, 255, 0.96);
@@ -4632,6 +5104,9 @@ button {
     #fff800;
 }
 
+/* CONFIRMING state: the chosen gift takes over. The non-selected
+   buttons collapse to nothing, and the selected one re-centres
+   (grid-column 2/4) and grows into a single confirmation card. */
 .is-donation-confirming .donate-actions {
   bottom: 260px;
   z-index: 10;
@@ -4687,6 +5162,8 @@ button {
   grid-column: 3;
 }
 
+/* Secondary buttons tucked bottom-left of the stage (e.g. other
+   ways to give). */
 .donate-side-actions {
   position: absolute;
   left: 24px;
@@ -4697,6 +5174,8 @@ button {
   width: min(230px, 20vw);
 }
 
+/* Shared retro-button skin for the side actions and the "back"
+   mini-button, matching the gift tickets' chunky bordered look. */
 .donate-side-actions button,
 .donate-back-mini {
   border: 4px solid rgba(255, 203, 45, 0.8);
@@ -4753,6 +5232,8 @@ button {
   font-size: 0.9rem;
 }
 
+/* The little keycap inside "back" showing the Esc shortcut — styled
+   like a physical key so the hint reads at a glance. */
 .donate-back-mini kbd {
   display: inline-grid;
   min-width: 38px;
@@ -4769,6 +5250,9 @@ button {
   box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.22);
 }
 
+/* "Other amount / payment details" modal layered over the donate
+   stage. Driven by aria-hidden (good for assistive tech): hidden +
+   click-through by default, faded in and interactive when shown. */
 .donate-modal {
   position: fixed;
   inset: 0;
@@ -4880,6 +5364,7 @@ button {
   box-shadow: 0 0 0 4px rgba(255, 236, 91, 0.16);
 }
 
+/* Background-music toggle, parked top-right of the donate stage. */
 .donate-music {
   position: absolute;
   top: 20px;
@@ -4919,6 +5404,10 @@ button {
   transform: translateY(-1px);
 }
 
+/* The little equaliser icon on the music button: four bars that bob
+   up and down (equaliserBob) while music plays. aria-pressed="true"
+   on the button is what kicks the bars to life (rules below); when
+   paused, the <b> shows a play/note glyph instead. */
 .music-equaliser {
   position: relative;
   display: inline-grid;
@@ -5054,6 +5543,10 @@ button {
   transform: translateY(0) scale(1);
 }
 
+/* Donate-page responsive tiers. Because the stage is an absolutely-
+   positioned collage rather than normal flow, each breakpoint has to
+   re-place the copy, emblem, floats and gift buttons by hand so the
+   composition doesn't overlap as the viewport shrinks. */
 @media (max-width: 1320px) {
   .donate-copy {
     width: min(820px, calc(100% - 520px));
@@ -5206,6 +5699,12 @@ button {
 
 }
 
+/* ------------------------------------------------------------------
+   Donate "release polish" overrides. These intentionally re-declare
+   some earlier donate keyframes and rules with gentler values — since
+   they come later in the file they win the cascade, so this is a tidy
+   way to dial the original effects down to a calmer final tuning
+   without editing the definitions above. ----------------------------- */
 /* Donation release polish: calmer ambient motion, cleaner selection flow, and stronger responsive sizing. */
 @keyframes donateCentreBurst {
   0%,
@@ -6422,6 +6921,18 @@ button {
   }
 }
 
+/* ============================================================
+   ACCESSIBILITY — global reduced-motion safety net
+   ------------------------------------------------------------
+   The site leans hard on animation, so this is the important one:
+   if the user has asked their OS to reduce motion, near-instantly
+   collapse every animation/transition and disable smooth scroll
+   across the whole site. Using 1ms (not 0) keeps animation-end /
+   transition-end events firing, so any JS that waits on them still
+   works. The wildcard + !important deliberately overrides every
+   per-component timing above — this is the one place a blanket
+   override is the right call.
+   ============================================================ */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -6432,6 +6943,11 @@ button {
     transition-duration: 1ms !important;
   }
 }
+
+/* ============================================================
+   LIBRARY / WATCHLIST — headers for the Blocks / Stream / Saved
+   sub-pages, plus the "jump into the full library" cards on Discover
+   ============================================================ */
 
 /* ── Library sub-pages (Blocks / Stream / Saved) ─────────────────────── */
 .library-header {
@@ -6488,6 +7004,8 @@ button {
     box-shadow 200ms ease;
 }
 
+/* Lift + red brand glow on hover/focus, matching the poster cards so
+   these "enter the library" cards feel like part of the same family. */
 .library-jump-card:hover,
 .library-jump-card:focus-visible {
   outline: 0;

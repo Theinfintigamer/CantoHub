@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CantoHub | Cantonese Character Discovery</title>
     <link rel="icon" type="image/svg+xml" href="assets/cantohub-favicon.svg" />
+    <!-- Runs before paint: if the user is arriving here from a different
+         mode, flag the page so nav.js can play the right "arrival"
+         transition. Wrapped in try/catch because sessionStorage can throw
+         in private-browsing modes and we never want that to block render. -->
     <script>
       try {
         if (sessionStorage.getItem("cantohub:last-mode") && sessionStorage.getItem("cantohub:last-mode") !== "discover") {
@@ -17,6 +21,30 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
+    <!--
+      ============================================================
+      CantoHub — index.html (the "Discover" home page)
+      ------------------------------------------------------------
+      This is the landing page of the site: a Netflix-style shelf
+      browser for Cantonese / Traditional Chinese characters. A
+      beginner lands here, searches, and browses "shelves" of
+      character cards.
+
+      How it stays alive: the shared engine app.js looks at which
+      #ids exist on whatever page loaded it and only renders those.
+      So the ids below (#totalCount, #searchInput, #searchGrid,
+      #featuredRow, #shelves, #characterDialog, etc.) are the hooks
+      app.js fills in at runtime — the HTML ships empty and gets
+      populated by JS. nav.js handles the top bar and the smooth
+      page-to-page transitions.
+      ============================================================
+    -->
+
+    <!-- Top navigation bar. Shared by every page so the layout feels
+         consistent. The three "mode tabs" are the big destinations
+         (Discover / Study / Map) and the quick-action links cover the
+         library views. nav.js wires up the transitions and remembers
+         the last mode via sessionStorage. -->
     <header class="topbar" aria-label="Main navigation">
       <a class="brand" href="#hero" aria-label="CantoHub home">
         <span class="brand-mark" aria-hidden="true">粵</span>
@@ -54,6 +82,10 @@
     </header>
 
     <main>
+      <!-- Hero banner: the cinematic "welcome" panel. The big stat
+           numbers (#totalCount, #blockCount, #coreCount) start at 0
+           in the markup and get counted up by app.js once the data
+           loads, so they're meaningful even before you scroll. -->
       <section class="hero" id="hero" aria-labelledby="hero-title">
         <img
           class="hero-media"
@@ -86,6 +118,11 @@
         </div>
       </section>
 
+      <!-- Search + filter band. #searchInput is the main entry point —
+           app.js listens to it and matches characters, jyutping,
+           meanings, or U+ codepoints. The filter chips below narrow
+           results by category; #categoryFilters is the container app.js
+           hooks into for click handling. -->
       <section class="search-band" aria-label="Character search">
         <div class="search-shell">
           <span aria-hidden="true">⌕</span>
@@ -112,6 +149,11 @@
         </div>
       </section>
 
+      <!-- Search results. Starts hidden (is-hidden) and only appears
+           once the user actually types something — app.js toggles it
+           and fills #searchGrid with matching cards plus a count in
+           #searchMeta. aria-live="polite" so screen readers announce
+           new results without interrupting. -->
       <section id="searchResults" class="content-band is-hidden" aria-live="polite">
         <div class="section-heading">
           <div>
@@ -123,6 +165,12 @@
         <div id="searchGrid" class="poster-grid"></div>
       </section>
 
+      <!-- Beginner guide. This is the "you don't need any Chinese
+           background" onboarding block. It explains how to read a
+           character card (shape -> sound -> meaning -> rarity) and
+           gives quick jump buttons (data-discovery-jump) that scroll
+           the user to the matching shelf. It's static teaching content,
+           but the jump buttons are wired up by app.js. -->
       <section id="beginnerGuide" class="content-band beginner-guide" aria-labelledby="beginner-title">
         <div class="section-heading">
           <div>
@@ -200,6 +248,10 @@
         </div>
       </section>
 
+      <!-- Spotlight carousel: the "Start Here" featured row of
+           friendly first characters. #featuredRow is filled by app.js,
+           and the prev/next buttons use data-carousel-* attributes so
+           one shared scroll handler can drive any carousel on the page. -->
       <section id="spotlight" class="content-band">
         <div class="section-heading">
           <div>
@@ -215,6 +267,12 @@
         </div>
       </section>
 
+      <!-- Main "Browse By Function" shelves. This is the heart of the
+           Discover page: rows of character cards grouped by function
+           (particles, pronouns, verbs, etc). The rarity legend buttons
+           (data-rarity-filter) let you dim cards by how rare/displayable
+           they are. #shelves is the empty container app.js fills with
+           every shelf row. -->
       <section class="content-band">
         <div class="section-heading">
           <div>
@@ -234,6 +292,10 @@
         <div id="shelves" class="shelf-stack"></div>
       </section>
 
+      <!-- Library jump cards: a friendly "where to next?" footer block
+           pointing to the other library views (Blocks / Stream / Saved).
+           Pure static links — handy for users who scrolled all the way
+           down and want to keep exploring. -->
       <section class="content-band library-jump" aria-label="More library views">
         <div class="section-heading">
           <div>
@@ -262,6 +324,10 @@
       </section>
     </main>
 
+    <!-- Site footer: credits and data-source attribution. I cite the
+         Unicode Blocks.txt and Unihan sources here because all the
+         character data is derived from them, and crediting sources
+         matters for an academic project. -->
     <footer class="site-footer">
       <p>
         Cantonese is a spoken Sinitic language normally written with Traditional Chinese plus local written forms. Unicode
@@ -273,11 +339,20 @@
       <p class="site-credit">Produced with love by Mile Tang :)</p>
     </footer>
 
+    <!-- Floating donation bubble. Sits in the corner of every content
+         page as a persistent, low-pressure call to action to the donate
+         page. donate.html is prefetched in <head> so this jump feels
+         instant. -->
     <a class="donation-bubble" href="donate.html" aria-label="Open donation page">
       <span aria-hidden="true">支</span>
       <small>Donate Here!</small>
     </a>
 
+    <!-- Shared character detail dialog. Every card on the site opens
+         this same <dialog> — app.js fills in the #dialog* fields
+         (character, meaning, jyutping, unicode, block, rarity) for
+         whichever card was clicked, then lets you copy or save it.
+         Reusing one dialog across pages keeps the markup DRY. -->
     <dialog id="characterDialog" class="character-dialog" aria-labelledby="dialogTitle">
       <button class="dialog-close" type="button" aria-label="Close">×</button>
       <div class="dialog-layout">
@@ -312,6 +387,12 @@
       </div>
     </dialog>
 
+    <!-- Shared scripts, loaded in dependency order:
+         1. cantonese-graph-data.js — exposes window.CANTONESE_GRAPH_DATA,
+            the raw character/reading dataset every page reads from.
+         2. nav.js — top-bar navigation, mode memory, page transitions.
+         3. app.js — the render engine for the card-based pages; it
+            detects which #ids exist here and only builds those sections. -->
     <script src="data/cantonese-graph-data.js"></script>
     <script src="nav.js"></script>
     <script src="app.js"></script>

@@ -9,6 +9,24 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
+    <!--
+      ============================================================
+      CantoHub — stream.html (the "Character Stream" explorer)
+      ------------------------------------------------------------
+      This page pages through every code position inside a single
+      Unicode block, one page at a time. The user picks a block from
+      the dropdown and walks through its characters with Prev/Next.
+
+      app.js drives it via the ids below: #blockSelect (the picker),
+      #characterStream (the grid of code points), the #activeBlock*
+      and #rangeMeta summary labels, and #prevPage / #nextPage /
+      #pageMeta for paging. Tapping a character opens the shared
+      #characterDialog. nav.js handles the top bar.
+      ============================================================
+    -->
+
+    <!-- Shared top navigation bar; the "Stream" quick link is marked
+         current so users know where they are. -->
     <header class="topbar" aria-label="Main navigation">
       <a class="brand" href="index.html" aria-label="CantoHub home">
         <span class="brand-mark" aria-hidden="true">粵</span>
@@ -46,6 +64,8 @@
     </header>
 
     <main>
+      <!-- Page header (shared .library-header look): explains that this
+           is a per-block, tap-for-detail explorer. -->
       <section class="library-header" aria-labelledby="stream-page-title">
         <p class="eyebrow">Character explorer</p>
         <h1 id="stream-page-title">Character Stream</h1>
@@ -54,8 +74,17 @@
         </p>
       </section>
 
+      <!-- The stream workspace. This whole section is app.js territory:
+           - #blockSelect: dropdown of every Unicode block (populated by JS)
+           - #activeBlockName / #activeBlockDescription / #rangeMeta:
+             the summary line for the block you're currently viewing
+           - #characterStream: the actual grid of character tiles for the
+             current page (aria-live so new pages are announced)
+           - #prevPage / #nextPage / #pageMeta: paging through the block -->
       <section id="stream" class="stream-band" aria-labelledby="stream-title">
         <div class="stream-panel">
+          <!-- Header row: block title on the left, the block picker on
+               the right. -->
           <div class="stream-header">
             <div>
               <p class="section-kicker">Explorer</p>
@@ -73,7 +102,9 @@
             </div>
             <p id="rangeMeta"></p>
           </div>
+          <!-- Where the character tiles for the current page are rendered. -->
           <div id="characterStream" class="character-stream" aria-live="polite"></div>
+          <!-- Paging controls: Prev/Next with a live "page X of Y" label. -->
           <div class="stream-controls">
             <button id="prevPage" class="icon-button labeled" type="button">
               <span aria-hidden="true">‹</span>
@@ -89,6 +120,7 @@
       </section>
     </main>
 
+    <!-- Site footer: shared data-source attribution. -->
     <footer class="site-footer">
       <p>
         Unicode block ranges come from
@@ -99,11 +131,14 @@
       <p class="site-credit">Produced with love by Mile Tang :)</p>
     </footer>
 
+    <!-- Floating donation bubble — shared persistent call to action. -->
     <a class="donation-bubble" href="donate.html" aria-label="Open donation page">
       <span aria-hidden="true">支</span>
       <small>Donate Here!</small>
     </a>
 
+    <!-- Shared character detail dialog. Tapping any stream tile opens
+         this same popup; app.js fills in the #dialog* fields. -->
     <dialog id="characterDialog" class="character-dialog" aria-labelledby="dialogTitle">
       <button class="dialog-close" type="button" aria-label="Close">×</button>
       <div class="dialog-layout">
@@ -138,6 +173,8 @@
       </div>
     </dialog>
 
+    <!-- Shared scripts: dataset, then nav.js, then app.js (which here
+         renders the stream view from #blockSelect / #characterStream). -->
     <script src="data/cantonese-graph-data.js"></script>
     <script src="nav.js"></script>
     <script src="app.js"></script>

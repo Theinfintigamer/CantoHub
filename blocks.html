@@ -9,6 +9,24 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
+    <!--
+      ============================================================
+      CantoHub — blocks.html (the "All Han Blocks" library view)
+      ------------------------------------------------------------
+      This page lists every Unicode 17.0 CJK ideograph block (plus
+      companion writing blocks) as a grid of tiles. Pick a block and
+      it sends you into the character stream for that range.
+
+      Like the other card pages, the markup ships mostly empty:
+      app.js spots #blockGrid here and renders the block tiles, and
+      reuses the shared #characterDialog for detail popups. nav.js
+      drives the top bar.
+      ============================================================
+    -->
+
+    <!-- Shared top navigation bar (same component on every page). Here
+         the "Blocks" quick-action link carries is-current / aria-current
+         so the user can see which library view they're in. -->
     <header class="topbar" aria-label="Main navigation">
       <a class="brand" href="index.html" aria-label="CantoHub home">
         <span class="brand-mark" aria-hidden="true">粵</span>
@@ -46,6 +64,9 @@
     </header>
 
     <main>
+      <!-- Page header: title + one-line explanation. The .library-header
+           pattern is reused across Blocks/Stream/Saved so those library
+           pages share a consistent look. -->
       <section class="library-header" aria-labelledby="blocks-title">
         <p class="eyebrow">Unicode library</p>
         <h1 id="blocks-title">All Han Blocks</h1>
@@ -54,6 +75,9 @@
         </p>
       </section>
 
+      <!-- The block grid itself. #blockGrid is the key hook: app.js fills
+           it with one clickable tile per Unicode block (name + range), and
+           clicking a tile takes you to that block in the stream view. -->
       <section id="blocks" class="content-band">
         <div class="section-heading">
           <div>
@@ -66,6 +90,8 @@
       </section>
     </main>
 
+    <!-- Site footer: data-source attribution (same credit block used
+         across the library pages). -->
     <footer class="site-footer">
       <p>
         Unicode block ranges come from
@@ -76,11 +102,16 @@
       <p class="site-credit">Produced with love by Mile Tang :)</p>
     </footer>
 
+    <!-- Floating donation bubble — persistent call to action shared by
+         every content page. -->
     <a class="donation-bubble" href="donate.html" aria-label="Open donation page">
       <span aria-hidden="true">支</span>
       <small>Donate Here!</small>
     </a>
 
+    <!-- Shared character detail dialog. Same reusable <dialog> as on the
+         home page; app.js populates the #dialog* fields for whichever
+         character the user opens. -->
     <dialog id="characterDialog" class="character-dialog" aria-labelledby="dialogTitle">
       <button class="dialog-close" type="button" aria-label="Close">×</button>
       <div class="dialog-layout">
@@ -115,6 +146,8 @@
       </div>
     </dialog>
 
+    <!-- Shared scripts (same trio as the home page): the dataset, then
+         nav.js for navigation, then app.js which renders #blockGrid here. -->
     <script src="data/cantonese-graph-data.js"></script>
     <script src="nav.js"></script>
     <script src="app.js"></script>
