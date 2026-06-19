@@ -25,7 +25,9 @@ const graphDom = {
   pronunciationTotal: document.querySelector("#pronunciationTotal"),
   simplifiedExcluded: document.querySelector("#simplifiedExcluded"),
   selectedNode: document.querySelector("#selectedNode"),
-  matchList: document.querySelector("#matchList")
+  matchList: document.querySelector("#matchList"),
+  loading: document.querySelector("#graphLoading"),
+  rendering: document.querySelector("#graphRendering")
 };
 
 const ctx = graphDom.canvas.getContext("2d");
@@ -44,6 +46,16 @@ const toneColors = {
   "6": "#ff8a3d",
   "?": "#9a9a9a"
 };
+
+// Font stack for the Chinese glyphs drawn on the canvas. This dataset spans Unicode's
+// CJK Extension blocks up to Ext I (code points past U+20000, in the supplementary
+// planes), and most everyday fonts only cover the Basic block + Ext A. The browser does
+// per-glyph fallback down this list, so we name fonts that DO cover the rarer extensions
+// (MingLiU-ExtB / SimSun-ExtB ship on Windows; the Noto/Source Han families cover Ext
+// A–B) to give those characters a chance to render instead of showing as a tofu box.
+// Full coverage still depends on what's installed locally — e.g. a stock macOS has no
+// Ext B font, so a handful of rare code points may still fall back to a box there.
+const CJK_FONT_STACK = '"PingFang HK", "PingFang TC", "Noto Sans CJK TC", "Noto Serif CJK TC", "Source Han Sans TC", "Source Han Serif TC", "Microsoft JhengHei", "MingLiU-ExtB", "MingLiU_HKSCS-ExtB", "SimSun-ExtB", "Heiti TC", serif';
 
 // Single source of truth for everything mutable about the graph. Kept as one
 // object so the render loop and event handlers all read/write the same state.
@@ -64,7 +76,9 @@ const graphState = {
   isPanning: false,     // true while the user drags the canvas
   moved: 0,             // accumulated drag distance, used to tell a drag from a click
   lastPointer: null,    // last pointer position, for computing drag deltas
-  lastHoverAt: 0        // timestamp of last hover test, used to throttle hover work
+  lastHoverAt: 0,       // timestamp of last hover test, used to throttle hover work
+  interacting: false,   // true during an active pan/zoom; relaxes detail for smoothness
+  renderingHint: false  // whether the "Rendering map" pill is currently shown
 };
 
 const MAX_GRAPH_SEARCH_LENGTH = 64;   // cap search input length to keep filtering cheap
@@ -400,6 +414,7 @@ function fitGraph() {
   // solved for pan with screen = canvasCentre and world = boxCentre.
   graphState.pan.x = rect.width / 2 - ((bounds.minX + bounds.maxX) / 2) * graphState.scale;
   graphState.pan.y = rect.height / 2 - ((bounds.minY + bounds.maxY) / 2) * graphState.scale;
+  clampPan();
 }
 
 /** The cached world-space bounding box, recomputing it only if not yet cached. */
@@ -446,6 +461,37 @@ function graphDevicePixelRatio(rect) {
 // Nodes live in fixed "world" coordinates from the layout. The camera is just a
 // scale (zoom) plus a pan (offset): screen = world * scale + pan. These two
 // helpers convert each way and are the inverse of each other.
+
+/**
+ * Keep the camera from drifting off into empty space. The graph's bounding box may
+ * never be dragged (or zoomed) entirely out of the viewport: at most PAN_MARGIN px
+ * of empty space is allowed past any edge.
+ *   - When the graph is larger than the viewport on an axis, the pan is clamped so
+ *     the box always covers the screen (you can't pan past its edges into the void).
+ *   - When the graph is smaller than the viewport, it's locked to the centre so it
+ *     can't be flung off-screen at all.
+ * Mutates graphState.pan in place. Call after any pan or zoom.
+ */
+const PAN_MARGIN = 140;
+
+function clampPanAxis(pan, viewport, minWorld, maxWorld, scale) {
+  // Allowed pan range derived from screen = world*scale + pan:
+  //   lo keeps the far edge from pulling inside the viewport,
+  //   hi keeps the near edge from pulling inside the viewport.
+  const lo = viewport - PAN_MARGIN - maxWorld * scale;
+  const hi = PAN_MARGIN - minWorld * scale;
+  if (lo <= hi) {
+    return Math.min(hi, Math.max(lo, pan)); // graph spans the viewport: clamp within
+  }
+  return (lo + hi) / 2; // graph smaller than viewport: pin to centre
+}
+
+function clampPan() {
+  const rect = graphState.canvasRect || graphDom.canvas.getBoundingClientRect();
+  const bounds = graphBounds();
+  graphState.pan.x = clampPanAxis(graphState.pan.x, rect.width, bounds.minX, bounds.maxX, graphState.scale);
+  graphState.pan.y = clampPanAxis(graphState.pan.y, rect.height, bounds.minY, bounds.maxY, graphState.scale);
+}
 
 /** World coordinates -> on-screen (CSS-pixel) coordinates. */
 function worldToScreen(x, y) {
@@ -528,6 +574,7 @@ function filterNodes() {
     ? null
     : new Set(graphState.activeNodes);
 
+  buildDotLayer(); // re-rasterise the cached dot bitmap for the new active set
   graphDom.visibleTotal.textContent = formatNumber(graphState.activeNodes.length);
   renderMatches();
   queueDraw();
@@ -563,7 +610,10 @@ function queueDraw() {
  * so nodes sit above hub spokes and the highlight sits above everything.
  */
 function draw() {
-  const rect = graphDom.canvas.getBoundingClientRect();
+  // Reuse the cached rect rather than calling getBoundingClientRect() every frame —
+  // that call forces a synchronous layout, which adds up during continuous zoom/pan.
+  // The rect is refreshed on resize and on pointer interactions, so it stays current.
+  const rect = graphState.canvasRect || graphDom.canvas.getBoundingClientRect();
   graphState.canvasRect = rect;
   // Re-assert the DPR transform every frame (other code may have changed it).
   ctx.setTransform(graphState.dpr, 0, 0, graphState.dpr, 0, 0);
@@ -653,55 +703,286 @@ function drawHubs() {
   }
 }
 
+// --- Dot layer (offscreen cache) ---------------------------------------------
+// A pre-rendered bitmap of every active node as a coloured dot, spanning the full
+// graph bounds. Rebuilt only when the active set changes (filter/search), then blitted
+// each frame in dot mode so zoomed-out pan/zoom costs one drawImage instead of 25k arcs.
+const dotLayer = {
+  canvas: null,    // the offscreen <canvas>
+  ctx: null,       // its 2D context
+  layerScale: 1,   // world-units -> layer-pixels factor used when it was rendered
+  originX: 0,      // world x that maps to the layer's left edge
+  originY: 0       // world y that maps to the layer's top edge
+};
+
+// Cap the offscreen bitmap's longest side so memory stays bounded (~a few MB) even
+// though the graph world is thousands of units across.
+const MAX_DOT_LAYER_SIDE = 2600;
+
+/**
+ * (Re)render the offscreen dot bitmap from the current active nodes. Sized to the full
+ * graph bounds (constant) so the blit maths in drawNodes never changes; only the dots
+ * that are currently active get painted. Cheap enough to call on every filter change
+ * because it runs once, not per frame.
+ */
+function buildDotLayer() {
+  const bounds = graphBounds();
+  const pad = 40; // world-unit padding so edge dots aren't clipped at the bitmap border
+  const worldWidth = Math.max(1, bounds.maxX - bounds.minX) + pad * 2;
+  const worldHeight = Math.max(1, bounds.maxY - bounds.minY) + pad * 2;
+  // Render a touch sharper than the dot/text threshold (0.46) so dots stay crisp right
+  // up to the zoom where we hand off to live glyphs, but never exceed the side cap.
+  const layerScale = Math.min(0.62, MAX_DOT_LAYER_SIDE / Math.max(worldWidth, worldHeight));
+
+  if (!dotLayer.canvas) {
+    dotLayer.canvas = document.createElement("canvas");
+    dotLayer.ctx = dotLayer.canvas.getContext("2d");
+  }
+  dotLayer.originX = bounds.minX - pad;
+  dotLayer.originY = bounds.minY - pad;
+  dotLayer.layerScale = layerScale;
+  dotLayer.canvas.width = Math.ceil(worldWidth * layerScale);
+  dotLayer.canvas.height = Math.ceil(worldHeight * layerScale);
+
+  const lctx = dotLayer.ctx;
+  lctx.setTransform(1, 0, 0, 1, 0, 0);
+  lctx.clearRect(0, 0, dotLayer.canvas.width, dotLayer.canvas.height);
+
+  const radius = Math.max(1.5, Math.min(4.5, 8 * layerScale));
+  // Bucket by colour so the whole layer is just a handful of fill() calls.
+  const nodesByColor = new Map();
+  for (const node of graphState.activeNodes) {
+    const color = toneColors[node.tone] || "#aaa";
+    let bucket = nodesByColor.get(color);
+    if (!bucket) {
+      bucket = [];
+      nodesByColor.set(color, bucket);
+    }
+    bucket.push(node);
+  }
+  for (const [color, bucket] of nodesByColor) {
+    lctx.fillStyle = color;
+    lctx.beginPath();
+    for (const node of bucket) {
+      const px = (node.x - dotLayer.originX) * layerScale;
+      const py = (node.y - dotLayer.originY) * layerScale;
+      lctx.moveTo(px + radius, py);
+      lctx.arc(px, py, radius, 0, Math.PI * 2);
+    }
+    lctx.fill();
+  }
+}
+
 /**
  * Draw the character nodes. The level of detail depends on zoom: zoomed out, each
  * node is a tiny coloured dot; zoomed in, it becomes the actual glyph, and zoomed
  * in further it gains its reading (and, when hovered/selected, a snippet of meaning).
  * Only on-screen active nodes are drawn, via visibleActiveNodes().
  */
-function drawNodes() {
-  const drawText = graphState.scale > 0.46;    // past this zoom, show the glyph not a dot
-  const drawReading = graphState.scale > 1.04; // past this zoom, show the Jyutping too
-  // Dot radius scales with zoom but is clamped to a sensible 1.25-4.5px range.
-  const radius = Math.max(1.25, Math.min(4.5, 8 * graphState.scale));
+// Adaptive level-of-detail budgets: the max number of on-screen glyphs we'll rasterise
+// as real characters before falling back to the cheap dot bitmap. CJK fillText is far too
+// expensive to do thousands of times on EVERY frame, so the budget changes with what the
+// user is doing:
+//   - while actively panning/zooming we keep it low so the motion stays at 60fps;
+//   - once the view settles we raise it a lot, because that detailed frame is drawn once
+//     (not per frame), so we can afford to fill in far more of the characters in view.
+// Either way only the nodes inside the viewport are ever considered (see visibleActiveNodes),
+// so as the user zooms in, fewer characters fall on screen and they resolve into glyphs.
+const GLYPH_BUDGET_MOVING = 500;   // during an active pan/zoom gesture
+const GLYPH_BUDGET_SETTLED = 1600; // once the view has come to rest
 
+// How long after the last pan/zoom input we consider the view "settled" and do the
+// higher-detail glyph pass.
+const INTERACTION_SETTLE_MS = 140;
+
+/**
+ * Mark the view as actively changing and (re)arm the settle timer. While interacting we
+ * render at the cheaper moving budget; INTERACTION_SETTLE_MS after the last input the
+ * timer flips us back to the settled budget and redraws, filling in the visible glyphs.
+ */
+const settleInteraction = debounce(() => {
+  graphState.interacting = false;
+  queueDraw();
+}, INTERACTION_SETTLE_MS);
+
+function markInteracting() {
+  graphState.interacting = true;
+  settleInteraction();
+}
+
+/**
+ * Blit the pre-rendered dot bitmap with the current camera transform — a single
+ * drawImage, constant cost regardless of node count. Used both when fully zoomed out
+ * and as the fallback when a cluster has too many glyphs to draw smoothly.
+ */
+function blitDotLayer() {
+  if (!dotLayer.canvas) {
+    return;
+  }
+  const topLeft = worldToScreen(dotLayer.originX, dotLayer.originY);
+  const screenWidth = (dotLayer.canvas.width / dotLayer.layerScale) * graphState.scale;
+  const screenHeight = (dotLayer.canvas.height / dotLayer.layerScale) * graphState.scale;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "low";
+  ctx.drawImage(dotLayer.canvas, topLeft.x, topLeft.y, screenWidth, screenHeight);
+}
+
+/** Draw the white highlight dot for the selected/hovered node (dot/fallback mode). */
+function drawHighlightDot() {
+  const highlight = graphState.selected || graphState.hovered;
+  if (!highlight) {
+    return;
+  }
+  const point = worldToScreen(highlight.x, highlight.y);
+  if (!isOnscreen(point, 28)) {
+    return;
+  }
+  const radius = Math.max(1.25, Math.min(4.5, 8 * graphState.scale)) * 2.2;
+  ctx.fillStyle = "#fff";
+  ctx.beginPath();
+  ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/**
+ * Draw crisp, live dots for the given (already viewport-culled) nodes, batched into one
+ * path per tone colour. Used when we're zoomed in past the cached bitmap's native
+ * resolution but there are still too many characters on screen to draw as glyphs — the
+ * bitmap would look like blurry blocks at that magnification, whereas a few thousand
+ * vector dots stay sharp and are cheap because they're batched and viewport-limited.
+ */
+function drawDotsLive(nodes) {
+  const radius = Math.max(1.25, Math.min(4.5, 8 * graphState.scale));
+  const pointsByColor = new Map();
+  let highlightPoint = null;
+  for (const node of nodes) {
+    const point = worldToScreen(node.x, node.y);
+    if (!isOnscreen(point, 28)) {
+      continue;
+    }
+    if (graphState.selected === node || graphState.hovered === node) {
+      highlightPoint = point;
+      continue;
+    }
+    const color = toneColors[node.tone] || "#aaa";
+    let bucket = pointsByColor.get(color);
+    if (!bucket) {
+      bucket = [];
+      pointsByColor.set(color, bucket);
+    }
+    bucket.push(point);
+  }
+  for (const [color, points] of pointsByColor) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (const point of points) {
+      ctx.moveTo(point.x + radius, point.y);
+      ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
+  if (highlightPoint) {
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.arc(highlightPoint.x, highlightPoint.y, radius * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/**
+ * Show or hide the small "Rendering map" pill (bottom-right of the canvas). It's shown
+ * whenever the current frame is drawing dots instead of characters while zoomed in, so
+ * the user understands the blur is the characters loading in — not a glitch. We only
+ * touch the DOM when the state actually flips, to keep the draw loop allocation-free.
+ */
+function setRenderingHint(active) {
+  if (graphState.renderingHint === active) {
+    return;
+  }
+  graphState.renderingHint = active;
+  if (graphDom.rendering) {
+    graphDom.rendering.classList.toggle("is-visible", active);
+  }
+}
+
+function drawNodes() {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  for (const node of visibleActiveNodes(34)) {
+  // Tier 1 — at or below the cached bitmap's own resolution (i.e. zoomed out): blit the
+  // bitmap. It's drawn at <=1:1 here so it stays crisp, and it's a single constant-cost
+  // drawImage over all ~25k nodes. We deliberately DON'T compute the visible-node list at
+  // this zoom — it would be nearly every node and allocating that array per frame is a cost.
+  if (graphState.scale <= dotLayer.layerScale) {
+    setRenderingHint(false); // zoomed-out overview is the normal dot map, not "loading"
+    blitDotLayer();
+    drawHighlightDot();
+    return;
+  }
+
+  // Past the bitmap's native resolution, blitting it would just show blurry upscaled
+  // blocks — so from here we render live from the viewport. visibleActiveNodes() tracks
+  // exactly where the camera is and returns only the characters inside the current view,
+  // so panning/zooming continuously changes which characters are candidates.
+  const visible = visibleActiveNodes(34);
+
+  // Tier 2 — too many characters on screen to rasterise as glyphs right now: draw crisp
+  // live dots for just the visible nodes (sharp at any zoom, cheap because batched + culled).
+  // The budget is adaptive: low while actively panning/zooming so motion stays at 60fps,
+  // then much higher once the view settles, because that detailed frame is drawn only once.
+  // As the user keeps zooming in, fewer nodes fall in view until they all become glyphs.
+  const glyphBudget = graphState.interacting ? GLYPH_BUDGET_MOVING : GLYPH_BUDGET_SETTLED;
+  if (visible.length > glyphBudget) {
+    setRenderingHint(true); // dots now; characters will resolve in once it settles / zooms
+    drawDotsLive(visible);
+    return;
+  }
+
+  // Tier 3 — few enough on screen: draw the actual characters for everything in view.
+  setRenderingHint(false); // glyphs are being drawn — the map is fully rendered
+
+  const drawReading = graphState.scale > 1.04; // past this zoom, show the Jyutping too
+  const glyphPx = Math.max(12, 27 * graphState.scale);
+  // Build the two font strings once per frame instead of re-parsing ctx.font per node
+  // (font string assignment forces a parse — a real cost across hundreds of glyphs).
+  const normalFont = `650 ${glyphPx}px ${CJK_FONT_STACK}`;
+  const boldFont = `800 ${glyphPx}px ${CJK_FONT_STACK}`;
+  const labelAll = graphState.activeNodes.length < 420;
+
+  ctx.font = normalFont;
+  let currentFont = normalFont;
+
+  for (const node of visible) {
     const point = worldToScreen(node.x, node.y);
     if (!isOnscreen(point, 28)) {
       continue; // belt-and-braces cull in case the world-margin let an edge node through
     }
 
-    const isSelected = graphState.selected === node;
-    const isHovered = graphState.hovered === node;
+    const isHighlighted = graphState.selected === node || graphState.hovered === node;
     // Highlighted nodes go white; otherwise they take their tone's colour.
-    ctx.fillStyle = isSelected || isHovered ? "#fff" : toneColors[node.tone] || "#aaa";
+    ctx.fillStyle = isHighlighted ? "#fff" : toneColors[node.tone] || "#aaa";
 
-    if (drawText) {
-      // Glyph size tracks zoom (27 * scale) with a 12px floor; bolder when highlighted.
-      ctx.font = `${isSelected || isHovered ? 800 : 650} ${Math.max(12, 27 * graphState.scale)}px "PingFang HK", "Noto Sans CJK TC", serif`;
-      ctx.fillText(node.char, point.x, point.y);
-    } else {
-      // Too far out to read glyphs, so just plot a dot (bigger if highlighted).
-      ctx.beginPath();
-      ctx.arc(point.x, point.y, isSelected || isHovered ? radius * 2.2 : radius, 0, Math.PI * 2);
-      ctx.fill();
+    // Only touch ctx.font when the weight actually changes (i.e. the rare highlight).
+    const wantFont = isHighlighted ? boldFont : normalFont;
+    if (wantFont !== currentFont) {
+      ctx.font = wantFont;
+      currentFont = wantFont;
     }
+    ctx.fillText(node.char, point.x, point.y);
 
     // Show readings only when zoomed in AND either this node is highlighted or the
     // active set is small enough (<420) that labelling everything won't be a mess.
-    if (drawReading && (isSelected || isHovered || graphState.activeNodes.length < 420)) {
+    if (drawReading && (isHighlighted || labelAll)) {
       ctx.fillStyle = "rgba(255, 255, 255, 0.76)";
       ctx.font = "700 10px Inter, system-ui, sans-serif";
       ctx.fillText(node.primary, point.x, point.y + 17); // reading sits below the glyph
-      if (isSelected || isHovered) {
+      if (isHighlighted) {
         // Highlighted node also gets a short meaning under the reading.
         ctx.fillStyle = "rgba(255, 255, 255, 0.66)";
         ctx.font = "650 9px Inter, system-ui, sans-serif";
         ctx.fillText(shortDefinition(node, 32), point.x, point.y + 31);
       }
+      ctx.font = currentFont; // restore the glyph font for the next node
     }
   }
 }
@@ -853,6 +1134,7 @@ function centerNode(node, targetScale = graphState.scale) {
   graphState.scale = Math.max(0.12, Math.min(2.8, targetScale));
   graphState.pan.x = rect.width / 2 - node.x * graphState.scale;
   graphState.pan.y = rect.height / 2 - node.y * graphState.scale;
+  clampPan();
   queueDraw();
 }
 
@@ -869,6 +1151,8 @@ function zoomAt(factor, screenX, screenY) {
   // Re-pin: screen = world*scale + pan  =>  pan = screen - world*scale.
   graphState.pan.x = screenX - before.x * graphState.scale;
   graphState.pan.y = screenY - before.y * graphState.scale;
+  clampPan();
+  markInteracting(); // relax detail during the gesture; refill glyphs once it settles
   queueDraw();
 }
 
@@ -932,6 +1216,8 @@ function bindEvents() {
       graphState.pan.y += dy;
       graphState.moved += Math.abs(dx) + Math.abs(dy);
       graphState.lastPointer = { x: event.clientX, y: event.clientY };
+      clampPan(); // keep the graph from being dragged off into empty space
+      markInteracting(); // dots while dragging; glyphs refill when the drag stops
       queueDraw();
       return;
     }
@@ -990,24 +1276,66 @@ function renderStats() {
   graphDom.simplifiedExcluded.textContent = formatNumber(graphData.meta.excludedSimplified);
 }
 
-/**
- * App entry point. Bails early with a message if the dataset failed to load,
- * otherwise runs the startup sequence in order: build the layout, fill the
- * controls and stats, wire up events, then size the canvas (which also does the
- * first fit + draw).
- */
-function init() {
-  if (!graphData?.chars?.length) {
-    graphDom.selectedNode.textContent = "Graph data did not load.";
-    return;
+/** Fade out and remove the loading overlay once the first frame is on screen. */
+function hideGraphLoading() {
+  if (graphDom.loading) {
+    graphDom.loading.classList.add("is-hidden");
   }
+}
 
+/** Replace the loading overlay's content with an error message (and stop the spinner). */
+function showGraphError(message) {
+  if (graphDom.loading) {
+    graphDom.loading.innerHTML = `<p class="graph-loading-text">${escapeHTML(message)}</p>`;
+  }
+}
+
+/**
+ * The synchronous heavy lifting: build the layout, pre-render the dot bitmap, fill the
+ * controls/stats, wire up events, and size the canvas (which does the first fit + draw).
+ * Split out from init() so we can run it AFTER the loading overlay has painted.
+ */
+function buildGraph() {
   parseGraphData();   // positions every node + hub into graphState
+  buildDotLayer();    // pre-render the zoomed-out dot bitmap once up front
   populateControls(); // fill the initial-filter dropdown
   renderStats();      // headline totals
   renderMatches();    // initial match list (all nodes)
   bindEvents();       // attach interaction handlers
   resizeCanvas();     // size the canvas, fit the graph, first draw
+  hideGraphLoading(); // first frame is up — drop the overlay
+}
+
+/**
+ * App entry point. Bails early (with an error in the overlay) if the dataset failed to
+ * load. Otherwise it lets the loading overlay paint for a couple of frames first, then
+ * runs the heavy synchronous build — parsing 24k+ nodes and rasterising the dot layer
+ * briefly blocks the main thread, so deferring it keeps the spinner from freezing on a
+ * blank canvas.
+ */
+function init() {
+  if (!graphData?.chars?.length) {
+    showGraphError("Graph data did not load.");
+    return;
+  }
+
+  // Run the build exactly once, whichever trigger fires first.
+  let started = false;
+  const start = () => {
+    if (started) {
+      return;
+    }
+    started = true;
+    buildGraph();
+  };
+
+  // Preferred path (tab visible): two nested rAFs guarantee at least one painted frame
+  // — the spinner — before the blocking build starts, so the page never looks frozen.
+  requestAnimationFrame(() => requestAnimationFrame(start));
+  // Fallback path: rAF is PAUSED in background/hidden tabs, so on its own the build
+  // would never run and the map would be stuck on the loading overlay. Timers still
+  // fire when hidden, so this guarantees the build happens regardless of visibility.
+  window.setTimeout(start, 250);
 }
 
 // Kick everything off.

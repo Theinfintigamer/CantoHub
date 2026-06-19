@@ -122,10 +122,27 @@
              the interactions (drag/scroll/click). -->
         <div class="graph-canvas-shell">
           <canvas id="pronunciationGraph" aria-label="Large Cantonese pronunciation graph"></canvas>
+          <!-- Loading overlay: shown until graph.js has parsed the dataset and
+               rendered the first frame, then hidden (gets .is-hidden). graph.js
+               also writes an error message here if the dataset fails to load. -->
+          <div id="graphLoading" class="graph-loading" role="status" aria-live="polite">
+            <div class="graph-loading-spinner" aria-hidden="true"></div>
+            <p class="graph-loading-text">Building the sound map…</p>
+            <p class="graph-loading-sub">Plotting 24,000+ characters</p>
+          </div>
           <div class="graph-hint">
             <span>Drag to pan</span>
             <span>Scroll to zoom</span>
             <span>Click a node</span>
+          </div>
+          <!-- Live "rendering" indicator. graph.js shows this (adds .is-visible)
+               while the map is drawing dots instead of full characters — i.e. while
+               you're panning/zooming or a view is too dense — so the user knows the
+               blur is the system loading the characters in, not a glitch. It hides
+               again the moment the actual glyphs are drawn. -->
+          <div id="graphRendering" class="graph-rendering" role="status" aria-live="polite">
+            <span class="graph-rendering-spinner" aria-hidden="true"></span>
+            <span>Rendering map</span>
           </div>
         </div>
 

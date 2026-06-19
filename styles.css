@@ -82,10 +82,12 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-island: cubic-bezier(0.2, 0.8, 0.2, 1);
-  /* CJK stack first lists Hong Kong / Traditional faces so the
-     characters get the correct regional shapes; serif is the last
-     resort fallback. */
-  --font-cjk: "PingFang HK", "PingFang TC", "Noto Sans CJK TC", "Microsoft JhengHei", "Heiti TC", serif;
+  /* CJK stack first lists Hong Kong / Traditional faces so the characters get the
+     correct regional shapes. The data spans CJK Extension blocks up to Ext I, so we
+     also list faces that cover the rarer extensions (Noto/Source Han for Ext A-B,
+     MingLiU-ExtB / SimSun-ExtB on Windows) before the serif last-resort fallback, so
+     those supplementary-plane characters render instead of showing as a tofu box. */
+  --font-cjk: "PingFang HK", "PingFang TC", "Noto Sans CJK TC", "Noto Serif CJK TC", "Source Han Sans TC", "Microsoft JhengHei", "MingLiU-ExtB", "MingLiU_HKSCS-ExtB", "SimSun-ExtB", "Heiti TC", serif;
   --font-ui: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
@@ -3441,6 +3443,120 @@ button {
 
 #pronunciationGraph:active {
   cursor: grabbing;
+}
+
+/* Loading overlay shown while graph.js parses the dataset and renders the first
+   frame. Covers the whole canvas shell with the same near-black background so the
+   blank canvas never flashes through; fades out (and stops catching clicks) once
+   graph.js adds .is-hidden. */
+.graph-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.07), transparent 34%),
+    #080808;
+  text-align: center;
+  opacity: 1;
+  transition: opacity 320ms ease;
+}
+
+.graph-loading.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Spinning ring in the brand red. */
+.graph-loading-spinner {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.14);
+  border-top-color: #e50914;
+  animation: graph-loading-spin 820ms linear infinite;
+}
+
+.graph-loading-text {
+  margin: 0;
+  color: var(--text, #f7f2e8);
+  font-family: var(--font-ui);
+  font-size: 0.98rem;
+  font-weight: 700;
+}
+
+.graph-loading-sub {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+}
+
+@keyframes graph-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Respect users who prefer no motion: drop the spin, keep the message. */
+@media (prefers-reduced-motion: reduce) {
+  .graph-loading-spinner {
+    animation: none;
+  }
+}
+
+/* Live "Rendering map" pill, bottom-right of the canvas. Sits above the floating
+   donation bubble (which is fixed at right:42px / bottom:28px) so the two don't clash.
+   Hidden by default; graph.js adds .is-visible while the map is showing dots instead of
+   characters, explaining why the view looks blurry (the characters are loading in).
+   pointer-events:none so it never blocks a drag. */
+.graph-rendering {
+  position: absolute;
+  right: 18px;
+  bottom: 78px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px 7px 9px;
+  border: 1px solid rgba(229, 9, 20, 0.45);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.62);
+  color: var(--text, #f7f2e8);
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  font-weight: 700;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease;
+}
+
+.graph-rendering.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Small red spinner — reuses the loading overlay's keyframes. */
+.graph-rendering-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(229, 9, 20, 0.25);
+  border-top-color: #e50914;
+  animation: graph-loading-spin 700ms linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .graph-rendering-spinner {
+    animation: none;
+  }
 }
 
 /* "Drag to pan / scroll to zoom" hint chips floated over the canvas
