@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CantoHub | My Character List</title>
+    <link rel="icon" type="image/svg+xml" href="assets/cantohub-favicon.svg" />
+    <link rel="prefetch" href="donate.html" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <!--
+      ============================================================
+      CantoHub — watchlist.html (the "My Character List" / Saved page)
+      ------------------------------------------------------------
+      This is the user's personal saved list. Whenever someone hits
+      "Add To List" in the character dialog, that character is stored
+      in the browser (localStorage, kept on this device only). This
+      page reads that store back and shows it.
+
+      app.js handles it: it fills #watchlistGrid with the saved cards
+      and wires up #clearWatchlist to empty the list. If nothing is
+      saved yet, app.js shows an empty state. nav.js drives the top bar.
+      ============================================================
+    -->
+
+    <!-- Shared top navigation bar; the "Saved" quick link is current. -->
+    <header class="topbar" aria-label="Main navigation">
+      <a class="brand" href="index.html" aria-label="CantoHub home">
+        <span class="brand-mark" aria-hidden="true">粵</span>
+        <span>CantoHub</span>
+      </a>
+      <div class="nav-system">
+        <nav class="mode-tabs" aria-label="Primary modes">
+          <a class="mode-tab is-current" href="index.html" aria-current="page">
+            <span class="mode-glyph" aria-hidden="true">探</span>
+            <span class="mode-copy"><strong>Discover</strong><small>Browse shelves</small></span>
+          </a>
+          <a class="mode-tab" href="list.html">
+            <span class="mode-glyph" aria-hidden="true">學</span>
+            <span class="mode-copy"><strong>Study</strong><small>Ranked table</small></span>
+          </a>
+          <a class="mode-tab" href="graph.html">
+            <span class="mode-glyph" aria-hidden="true">圖</span>
+            <span class="mode-copy"><strong>Map</strong><small>Sound graph</small></span>
+          </a>
+        </nav>
+        <nav class="quick-actions action-links" aria-label="Library views">
+          <a href="blocks.html">Blocks</a>
+          <a href="stream.html">Stream</a>
+          <a class="is-current" href="watchlist.html" aria-current="page">Saved</a>
+        </nav>
+        <details class="action-menu">
+          <summary aria-label="Open library views"><span aria-hidden="true">•••</span></summary>
+          <nav aria-label="Library views menu">
+            <a href="blocks.html">Blocks</a>
+            <a href="stream.html">Stream</a>
+            <a class="is-current" href="watchlist.html" aria-current="page">Saved</a>
+          </nav>
+        </details>
+      </div>
+    </header>
+
+    <main>
+      <!-- Page header (shared .library-header look). The copy makes clear
+           saves live on this device only, so users aren't surprised the
+           list doesn't follow them to another browser. -->
+      <section class="library-header" aria-labelledby="watchlist-title">
+        <p class="eyebrow">Your collection</p>
+        <h1 id="watchlist-title">My Character List</h1>
+        <p class="hero-copy">
+          Characters you have saved while exploring. They are kept on this device.
+        </p>
+      </section>
+
+      <!-- The saved-characters section. #watchlistGrid is filled by app.js
+           from the saved-characters store, and #clearWatchlist is the
+           "Clear" button that wipes the whole list (app.js confirms +
+           empties the store). -->
+      <section id="watchlist" class="content-band">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">Saved</p>
+            <h2>Saved Characters</h2>
+          </div>
+          <button id="clearWatchlist" class="text-button" type="button">Clear</button>
+        </div>
+        <div id="watchlistGrid" class="poster-grid"></div>
+      </section>
+    </main>
+
+    <!-- Site footer: shared data-source attribution. -->
+    <footer class="site-footer">
+      <p>
+        Unicode block ranges come from
+        <a href="https://www.unicode.org/Public/UNIDATA/Blocks.txt">Unicode Blocks.txt 17.0.0</a>, and Cantonese readings
+        and English definitions come from
+        <a href="https://www.unicode.org/reports/tr38/">Unicode Unihan</a>.
+      </p>
+      <p class="site-credit">Produced with love by Mile Tang :)</p>
+    </footer>
+
+    <!-- Floating donation bubble — shared persistent call to action. -->
+    <a class="donation-bubble" href="donate.html" aria-label="Open donation page">
+      <span aria-hidden="true">支</span>
+      <small>Donate Here!</small>
+    </a>
+
+    <!-- Shared character detail dialog. Opening a saved card here lets the
+         user review it or remove it; app.js fills in the #dialog* fields. -->
+    <dialog id="characterDialog" class="character-dialog" aria-labelledby="dialogTitle">
+      <button class="dialog-close" type="button" aria-label="Close">×</button>
+      <div class="dialog-layout">
+        <div id="dialogCharacter" class="dialog-character"></div>
+        <div class="dialog-copy">
+          <p id="dialogCategory" class="section-kicker"></p>
+          <h2 id="dialogTitle"></h2>
+          <p id="dialogMeaning"></p>
+          <dl class="detail-list">
+            <div>
+              <dt>Jyutping</dt>
+              <dd id="dialogJyutping"></dd>
+            </div>
+            <div>
+              <dt>Unicode</dt>
+              <dd id="dialogUnicode"></dd>
+            </div>
+            <div>
+              <dt>Block</dt>
+              <dd id="dialogBlock"></dd>
+            </div>
+            <div>
+              <dt>Rarity</dt>
+              <dd id="dialogRarity"></dd>
+            </div>
+          </dl>
+          <div class="dialog-actions">
+            <button id="copyCharacter" class="primary-action" type="button">Copy Character</button>
+            <button id="saveCharacter" class="secondary-action" type="button">Add To List</button>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Shared scripts: dataset, then nav.js, then app.js (which here
+         reads the saved store and renders #watchlistGrid). -->
+    <script src="data/cantonese-graph-data.js"></script>
+    <script src="nav.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

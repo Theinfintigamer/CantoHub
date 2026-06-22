@@ -4,11 +4,33 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CantoHub Map | HK Cantonese Pronunciation Graph</title>
+    <link rel="icon" type="image/svg+xml" href="assets/cantohub-favicon.svg" />
     <link rel="prefetch" href="donate.html" />
-    <link rel="preload" href="assets/donation-music.mp3" as="audio" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body class="graph-page">
+    <!--
+      ============================================================
+      CantoHub — graph.html (the "Map" / pronunciation sound graph)
+      ------------------------------------------------------------
+      This is the "Map" mode: a big interactive canvas plotting
+      Traditional characters as nodes grouped by Cantonese initial
+      and tone, using Unihan kCantonese readings. Drag to pan, scroll
+      to zoom, click a node for detail.
+
+      Unlike the card pages, this one is powered by graph.js (NOT
+      app.js) because it draws to a <canvas> rather than building DOM
+      cards. graph.js reads window.CANTONESE_GRAPH_DATA and hooks into
+      the ids here: #pronunciationGraph (the canvas), the filters
+      (#graphSearch / #initialFilter / #toneFilter), the zoom buttons,
+      and the sidebar (#nodeTotal, #selectedNode, #matchList, ...).
+      The .graph-page body class switches on the full-bleed layout.
+      ============================================================
+    -->
+
+    <!-- Shared top navigation bar. On this page the menu is the compact
+         variant (.is-compact) with just a couple of quick jumps, since
+         the graph needs as much screen as possible. -->
     <header class="topbar" aria-label="Main navigation">
       <a class="brand" href="index.html" aria-label="CantoHub home">
         <span class="brand-mark" aria-hidden="true">粵</span>
@@ -40,6 +62,8 @@
     </header>
 
     <main class="graph-main">
+      <!-- Intro blurb explaining what the graph is and how nodes are
+           grouped (by Cantonese initial + tone). Static teaching copy. -->
       <section class="graph-intro" aria-labelledby="graph-title">
         <p class="section-kicker">HK Cantonese Jyutping map</p>
         <h1 id="graph-title">CantoHub Map</h1>
@@ -49,6 +73,12 @@
         </p>
       </section>
 
+      <!-- Toolbar: everything that changes what the graph shows. graph.js
+           listens to #graphSearch (find a character/jyutping/codepoint),
+           #initialFilter and #toneFilter (narrow to a Cantonese initial or
+           tone), and the #zoomOut / #zoomReset / #zoomIn cluster. The tone
+           options are hard-coded 1-6 because Cantonese has a fixed tone set,
+           whereas #initialFilter is populated from the data by graph.js. -->
       <section class="graph-toolbar" aria-label="Graph controls">
         <div class="search-shell graph-search">
           <span aria-hidden="true">⌕</span>
@@ -84,17 +114,45 @@
         </div>
       </section>
 
+      <!-- The main workspace: canvas on the left, detail sidebar on the
+           right. -->
       <section class="graph-layout" aria-label="Pronunciation graph workspace">
+        <!-- Canvas shell. #pronunciationGraph is where graph.js draws the
+             whole node graph. The .graph-hint overlay just reminds users of
+             the interactions (drag/scroll/click). -->
         <div class="graph-canvas-shell">
           <canvas id="pronunciationGraph" aria-label="Large Cantonese pronunciation graph"></canvas>
+          <!-- Loading overlay: shown until graph.js has parsed the dataset and
+               rendered the first frame, then hidden (gets .is-hidden). graph.js
+               also writes an error message here if the dataset fails to load. -->
+          <div id="graphLoading" class="graph-loading" role="status" aria-live="polite">
+            <div class="graph-loading-spinner" aria-hidden="true"></div>
+            <p class="graph-loading-text">Building the sound map…</p>
+            <p class="graph-loading-sub">Plotting 24,000+ characters</p>
+          </div>
           <div class="graph-hint">
             <span>Drag to pan</span>
             <span>Scroll to zoom</span>
             <span>Click a node</span>
           </div>
+          <!-- Live "rendering" indicator. graph.js shows this (adds .is-visible)
+               while the map is drawing dots instead of full characters — i.e. while
+               you're panning/zooming or a view is too dense — so the user knows the
+               blur is the system loading the characters in, not a glitch. It hides
+               again the moment the actual glyphs are drawn. -->
+          <div id="graphRendering" class="graph-rendering" role="status" aria-live="polite">
+            <span class="graph-rendering-spinner" aria-hidden="true"></span>
+            <span>Rendering map</span>
+          </div>
         </div>
 
+        <!-- Sidebar: live readouts that update as you filter and click.
+             graph.js keeps these in sync with the canvas. -->
         <aside class="graph-sidebar" aria-label="Graph details">
+          <!-- Dataset stats: totals plus how many nodes are visible after
+               filtering. #simplifiedExcluded notes the simplified forms we
+               deliberately drop (the footer explains the kTraditionalVariant
+               filter). -->
           <section class="graph-card">
             <p class="section-kicker">Dataset</p>
             <dl class="graph-stats">
@@ -117,6 +175,9 @@
             </dl>
           </section>
 
+          <!-- Selected node panel: when you click a node, graph.js drops
+               its details into #selectedNode. Until then it shows the
+               empty-state prompt. -->
           <section class="graph-card">
             <p class="section-kicker">Selected</p>
             <div id="selectedNode" class="selected-node">
@@ -124,6 +185,8 @@
             </div>
           </section>
 
+          <!-- Matches list: when you search, graph.js lists the hits in
+               #matchList so you can jump straight to a node from text. -->
           <section class="graph-card">
             <p class="section-kicker">Matches</p>
             <div id="matchList" class="match-list"></div>
@@ -132,6 +195,9 @@
       </section>
     </main>
 
+    <!-- Site footer: data-source attribution, and a note on the
+         kTraditionalVariant filter that explains why simplified forms are
+         excluded from the graph. -->
     <footer class="site-footer">
       <p>
         Data source:
@@ -141,13 +207,19 @@
         The graph uses <code>kCantonese</code> Jyutping-style readings and filters out code points with
         <code>kTraditionalVariant</code>.
       </p>
+      <p class="site-credit">Produced with love by Mile Tang :)</p>
     </footer>
 
+    <!-- Floating donation bubble — shared persistent call to action. -->
     <a class="donation-bubble" href="donate.html" aria-label="Open donation page">
       <span aria-hidden="true">支</span>
       <small>Donate Here!</small>
     </a>
 
+    <!-- Scripts. Note this page loads graph.js instead of app.js: the
+         dataset comes first (window.CANTONESE_GRAPH_DATA), then nav.js for
+         the top bar, then graph.js which owns the canvas, filters, zoom,
+         and sidebar. -->
     <script src="data/cantonese-graph-data.js"></script>
     <script src="nav.js"></script>
     <script src="graph.js"></script>

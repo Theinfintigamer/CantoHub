@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CantoHub | Character Stream</title>
+    <link rel="icon" type="image/svg+xml" href="assets/cantohub-favicon.svg" />
+    <link rel="prefetch" href="donate.html" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <!--
+      ============================================================
+      CantoHub — stream.html (the "Character Stream" explorer)
+      ------------------------------------------------------------
+      This page pages through every code position inside a single
+      Unicode block, one page at a time. The user picks a block from
+      the dropdown and walks through its characters with Prev/Next.
+
+      app.js drives it via the ids below: #blockSelect (the picker),
+      #characterStream (the grid of code points), the #activeBlock*
+      and #rangeMeta summary labels, and #prevPage / #nextPage /
+      #pageMeta for paging. Tapping a character opens the shared
+      #characterDialog. nav.js handles the top bar.
+      ============================================================
+    -->
+
+    <!-- Shared top navigation bar; the "Stream" quick link is marked
+         current so users know where they are. -->
+    <header class="topbar" aria-label="Main navigation">
+      <a class="brand" href="index.html" aria-label="CantoHub home">
+        <span class="brand-mark" aria-hidden="true">粵</span>
+        <span>CantoHub</span>
+      </a>
+      <div class="nav-system">
+        <nav class="mode-tabs" aria-label="Primary modes">
+          <a class="mode-tab is-current" href="index.html" aria-current="page">
+            <span class="mode-glyph" aria-hidden="true">探</span>
+            <span class="mode-copy"><strong>Discover</strong><small>Browse shelves</small></span>
+          </a>
+          <a class="mode-tab" href="list.html">
+            <span class="mode-glyph" aria-hidden="true">學</span>
+            <span class="mode-copy"><strong>Study</strong><small>Ranked table</small></span>
+          </a>
+          <a class="mode-tab" href="graph.html">
+            <span class="mode-glyph" aria-hidden="true">圖</span>
+            <span class="mode-copy"><strong>Map</strong><small>Sound graph</small></span>
+          </a>
+        </nav>
+        <nav class="quick-actions action-links" aria-label="Library views">
+          <a href="blocks.html">Blocks</a>
+          <a class="is-current" href="stream.html" aria-current="page">Stream</a>
+          <a href="watchlist.html">Saved</a>
+        </nav>
+        <details class="action-menu">
+          <summary aria-label="Open library views"><span aria-hidden="true">•••</span></summary>
+          <nav aria-label="Library views menu">
+            <a href="blocks.html">Blocks</a>
+            <a class="is-current" href="stream.html" aria-current="page">Stream</a>
+            <a href="watchlist.html">Saved</a>
+          </nav>
+        </details>
+      </div>
+    </header>
+
+    <main>
+      <!-- Page header (shared .library-header look): explains that this
+           is a per-block, tap-for-detail explorer. -->
+      <section class="library-header" aria-labelledby="stream-page-title">
+        <p class="eyebrow">Character explorer</p>
+        <h1 id="stream-page-title">Character Stream</h1>
+        <p class="hero-copy">
+          Page through every code position in a Unicode block. Tap any character for its reading, meaning, and rarity.
+        </p>
+      </section>
+
+      <!-- The stream workspace. This whole section is app.js territory:
+           - #blockSelect: dropdown of every Unicode block (populated by JS)
+           - #activeBlockName / #activeBlockDescription / #rangeMeta:
+             the summary line for the block you're currently viewing
+           - #characterStream: the actual grid of character tiles for the
+             current page (aria-live so new pages are announced)
+           - #prevPage / #nextPage / #pageMeta: paging through the block -->
+      <section id="stream" class="stream-band" aria-labelledby="stream-title">
+        <div class="stream-panel">
+          <!-- Header row: block title on the left, the block picker on
+               the right. -->
+          <div class="stream-header">
+            <div>
+              <p class="section-kicker">Explorer</p>
+              <h2 id="stream-title">Character Stream</h2>
+            </div>
+            <label class="select-wrap">
+              <span>Block</span>
+              <select id="blockSelect" aria-label="Choose Unicode block"></select>
+            </label>
+          </div>
+          <div class="stream-summary">
+            <div>
+              <strong id="activeBlockName"></strong>
+              <p id="activeBlockDescription"></p>
+            </div>
+            <p id="rangeMeta"></p>
+          </div>
+          <!-- Where the character tiles for the current page are rendered. -->
+          <div id="characterStream" class="character-stream" aria-live="polite"></div>
+          <!-- Paging controls: Prev/Next with a live "page X of Y" label. -->
+          <div class="stream-controls">
+            <button id="prevPage" class="icon-button labeled" type="button">
+              <span aria-hidden="true">‹</span>
+              Previous
+            </button>
+            <p id="pageMeta" aria-live="polite"></p>
+            <button id="nextPage" class="icon-button labeled" type="button">
+              Next
+              <span aria-hidden="true">›</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Site footer: shared data-source attribution. -->
+    <footer class="site-footer">
+      <p>
+        Unicode block ranges come from
+        <a href="https://www.unicode.org/Public/UNIDATA/Blocks.txt">Unicode Blocks.txt 17.0.0</a>, and Cantonese readings
+        and English definitions come from
+        <a href="https://www.unicode.org/reports/tr38/">Unicode Unihan</a>.
+      </p>
+      <p class="site-credit">Produced with love by Mile Tang :)</p>
+    </footer>
+
+    <!-- Floating donation bubble — shared persistent call to action. -->
+    <a class="donation-bubble" href="donate.html" aria-label="Open donation page">
+      <span aria-hidden="true">支</span>
+      <small>Donate Here!</small>
+    </a>
+
+    <!-- Shared character detail dialog. Tapping any stream tile opens
+         this same popup; app.js fills in the #dialog* fields. -->
+    <dialog id="characterDialog" class="character-dialog" aria-labelledby="dialogTitle">
+      <button class="dialog-close" type="button" aria-label="Close">×</button>
+      <div class="dialog-layout">
+        <div id="dialogCharacter" class="dialog-character"></div>
+        <div class="dialog-copy">
+          <p id="dialogCategory" class="section-kicker"></p>
+          <h2 id="dialogTitle"></h2>
+          <p id="dialogMeaning"></p>
+          <dl class="detail-list">
+            <div>
+              <dt>Jyutping</dt>
+              <dd id="dialogJyutping"></dd>
+            </div>
+            <div>
+              <dt>Unicode</dt>
+              <dd id="dialogUnicode"></dd>
+            </div>
+            <div>
+              <dt>Block</dt>
+              <dd id="dialogBlock"></dd>
+            </div>
+            <div>
+              <dt>Rarity</dt>
+              <dd id="dialogRarity"></dd>
+            </div>
+          </dl>
+          <div class="dialog-actions">
+            <button id="copyCharacter" class="primary-action" type="button">Copy Character</button>
+            <button id="saveCharacter" class="secondary-action" type="button">Add To List</button>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Shared scripts: dataset, then nav.js, then app.js (which here
+         renders the stream view from #blockSelect / #characterStream). -->
+    <script src="data/cantonese-graph-data.js"></script>
+    <script src="nav.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

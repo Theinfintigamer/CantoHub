@@ -4,6 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CantoHub Donate</title>
+    <link rel="icon" type="image/svg+xml" href="assets/cantohub-favicon.svg" />
+    <!-- Runs before paint: if we arrived via the donation transition (the
+         flag nav.js sets in sessionStorage), add the donation-arriving
+         class so the gradient below shows immediately and the page doesn't
+         flash plain white first. try/catch guards private-mode storage. -->
     <script>
       try {
         if (sessionStorage.getItem("cantohub:donation-arriving") === "true") {
@@ -11,6 +16,10 @@
         }
       } catch {}
     </script>
+    <!-- Inline critical style for the arrival gradient. Kept inline (rather
+         than in styles.css) so it paints on the very first frame while the
+         stylesheet is still loading — that's what makes the warm "arrival"
+         glow feel seamless. -->
     <style>
       html.donation-arriving,
       html.donation-arriving body {
@@ -24,6 +33,27 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body class="donate-page">
+    <!--
+      ============================================================
+      CantoHub — donate.html (the donation / support page)
+      ------------------------------------------------------------
+      The "thank you for supporting" page, reached from the donation
+      bubble on every other page. It's intentionally a celebratory,
+      animated scene rather than a plain form.
+
+      This page is standalone: it does NOT load app.js / nav.js. All
+      its behaviour lives in the inline <script> at the bottom — the
+      background music player, the More Info / Why Donate info modal,
+      and the staged "select an amount -> confirm" animation. No real
+      payment is processed; this is a course project, so picking an
+      amount just plays the confirmation flourish.
+      ============================================================
+    -->
+
+    <!-- The whole donation scene. .donate-stage layers a lot of purely
+         decorative aria-hidden elements (rays, shards, particles, floating
+         cards) behind the real interactive content so screen readers skip
+         the eye-candy and only hear the meaningful copy and buttons. -->
     <main class="donate-main" aria-label="Donation page">
       <section class="donate-stage" aria-labelledby="donate-title">
         <div class="donate-rays" aria-hidden="true"></div>
@@ -50,6 +80,8 @@
           <small>CantoHub</small>
         </div>
 
+        <!-- The actual headline + pitch. This is the meaningful text of
+             the page, sitting on top of all the decorative layers above. -->
         <div class="donate-copy">
           <p class="section-kicker">Support the library</p>
           <h1 id="donate-title">Help Keep CantoHub Growing</h1>
@@ -61,43 +93,55 @@
 
         <div class="donate-focus" aria-hidden="true">
           <div class="donate-emblem"><span>粵</span></div>
-          <div class="donate-pile">
-            <i>字</i><i>聲</i><i>義</i><i>學</i><i>圖</i><i>粵</i><i>讀</i><i>港</i>
-          </div>
         </div>
 
+        <!-- Secondary buttons that open the info modal. The data-donate-panel
+             value ("site" / "support") picks which content block the inline
+             script loads into the modal. -->
+        <div class="donate-side-actions" aria-label="Donation information">
+          <button type="button" data-donate-panel="site">More Info</button>
+          <button type="button" data-donate-panel="support">Why Donate?</button>
+        </div>
+
+        <!-- The two donation choices (once / monthly). data-donation-choice
+             is read by the inline script, which then runs the staged
+             selection -> confirmation animation rather than charging anything. -->
         <div class="donate-actions" aria-label="Donation actions">
-          <a class="donate-action donate-action-secondary" href="index.html">
-            <span class="donate-price">Back</span>
-            <strong>Return To CantoHub</strong>
-          </a>
-          <a class="donate-action donate-action-primary is-disabled" href="#" aria-disabled="true">
+          <button class="donate-action donate-action-primary donate-once" type="button" data-donation-choice="once">
             <span class="donate-price">$2.10 AUD</span>
             <strong>Donate Once</strong>
             <small>One-time support</small>
-          </a>
-          <a class="donate-action donate-action-primary is-disabled" href="#" aria-disabled="true">
+          </button>
+          <button class="donate-action donate-action-primary donate-monthly" type="button" data-donation-choice="monthly">
             <span class="donate-price">$6.70 AUD</span>
             <strong>Support Monthly</strong>
             <small>Monthly contribution</small>
-          </a>
+          </button>
         </div>
-        <aside class="donate-status" aria-label="Donation availability">
-          <strong>Donations are being set up</strong>
-          <span>
-            Support payments are disabled for this release while the system is being finalised. Donation options are
-            planned for the next content update so this version can ship sooner.
-          </span>
-        </aside>
-        <div class="donate-trust" aria-label="Donation reassurance">
-          <span>◆ Secure Payments</span>
-          <span>Your support makes a difference</span>
-          <span>Thank you!</span>
+        <!-- The "Confirm Support" flourish that appears at the end of the
+             selection animation. Hidden until the script reveals it. -->
+        <div class="donation-confirm-burst" aria-hidden="true">
+          <span>Confirm Support</span>
         </div>
+        <!-- Back link to the home page. Doubles as a "cancel" during the
+             selection flow — the Esc key and this button both reset the
+             animation before actually navigating away (see inline script). -->
+        <a class="donate-back-mini" href="index.html" aria-label="Return to CantoHub">
+          <kbd>Esc</kbd>
+          <strong>Back</strong>
+        </a>
+        <!-- Background music player. Autoplay is attempted on load, but
+             browsers often block sound until the user interacts, so the
+             inline script retries and the #donationMusicToggle button is the
+             reliable manual fallback. The credit note keeps the borrowed
+             track properly attributed. -->
         <div class="donate-music">
           <audio id="donationMusic" src="assets/donation-music.mp3" loop preload="auto" autoplay></audio>
           <button id="donationMusicToggle" type="button" aria-pressed="false">
-            <span aria-hidden="true">♪</span>
+            <span class="music-equaliser" aria-hidden="true">
+              <b>♪</b>
+              <i></i><i></i><i></i><i></i>
+            </span>
             <strong>Play Music</strong>
           </button>
           <p class="music-credit">
@@ -106,12 +150,61 @@
             All rights reserved; the music is not owned by CantoHub.
           </p>
         </div>
+        <!-- Info modal. Starts aria-hidden; the info buttons fill its title
+             (#donateModalTitle), kicker, and body (#donateModalBody) from the
+             donatePanels object in the inline script, then flip aria-hidden
+             to show it. role="dialog" + aria-modal mark it up properly. -->
+        <div class="donate-modal" id="donateModal" aria-hidden="true">
+          <button class="donate-modal-backdrop" type="button" data-donate-close aria-label="Close information panel"></button>
+          <section class="donate-modal-card" role="dialog" aria-modal="true" aria-labelledby="donateModalTitle">
+            <button class="donate-modal-close" type="button" data-donate-close aria-label="Close">×</button>
+            <p class="donate-modal-kicker" id="donateModalKicker">CantoHub</p>
+            <h2 id="donateModalTitle">More Info</h2>
+            <div class="donate-modal-body" id="donateModalBody"></div>
+          </section>
+        </div>
       </section>
     </main>
 
+    <!-- All of this page's behaviour lives here (donate.html doesn't use the
+         shared app.js). Three things, roughly in order below: (1) the music
+         player with autoplay-retry handling, (2) the info modal open/close,
+         and (3) the staged "pick an amount -> pause -> confirm" animation,
+         which is purely visual since no real payment happens. -->
     <script>
       const donationMusic = document.querySelector("#donationMusic");
       const donationMusicToggle = document.querySelector("#donationMusicToggle");
+      const donateModal = document.querySelector("#donateModal");
+      const donateModalTitle = document.querySelector("#donateModalTitle");
+      const donateModalKicker = document.querySelector("#donateModalKicker");
+      const donateModalBody = document.querySelector("#donateModalBody");
+      const donatePanelButtons = document.querySelectorAll("[data-donate-panel]");
+      const donateCloseButtons = document.querySelectorAll("[data-donate-close]");
+      const donationChoices = document.querySelectorAll(".donate-action");
+      const donateBackButton = document.querySelector(".donate-back-mini");
+      const donateBackLabel = donateBackButton?.querySelector("strong");
+      let shouldResumeMusic = true;
+      let confirmationStageTimer;
+      const donatePanels = {
+        site: {
+          kicker: "How CantoHub works",
+          title: "A Cantonese character library for English speakers",
+          body: `
+            <p>CantoHub helps beginners explore Traditional Chinese characters through Hong Kong Cantonese pronunciation, English meanings, rarity labels, search, study order, and visual discovery shelves.</p>
+            <p>The site is designed so someone who has never read a Chinese character can still start with shape, sound, meaning, and usefulness instead of being dropped into a confusing dictionary.</p>
+            <p>Produced with love by Mile Tang :)</p>
+          `,
+        },
+        support: {
+          kicker: "Why donations help",
+          title: "Support keeps the library growing",
+          body: `
+            <p>Donations would help keep CantoHub free, improve the character database, add clearer beginner lessons, polish the discovery system, and make the study tools faster and easier to use.</p>
+            <p>Choose $2.10 AUD for one-time support or $6.70 AUD monthly to keep helping over time.</p>
+            <p>Support goes toward better content, cleaner explanations, stronger search, more Cantonese learning paths, and keeping the project online.</p>
+          `,
+        },
+      };
 
       function setMusicState(isPlaying) {
         donationMusicToggle?.setAttribute("aria-pressed", String(isPlaying));
@@ -127,7 +220,9 @@
         }
 
         try {
+          shouldResumeMusic = true;
           donationMusic.volume = 0.58;
+          donationMusic.muted = false;
           await donationMusic.play();
           setMusicState(true);
         } catch {
@@ -135,12 +230,34 @@
         }
       }
 
-      window.addEventListener("DOMContentLoaded", startDonationMusic);
+      function retryDonationMusic() {
+        if (!shouldResumeMusic || document.hidden || !donationMusic?.paused) {
+          return;
+        }
+
+        startDonationMusic();
+      }
+
+      // Browser autoplay rules can reject the first play() call. Retry only while
+      // the user has not pressed Pause, then stop asking once interaction succeeds.
+      window.addEventListener("DOMContentLoaded", () => {
+        startDonationMusic();
+        window.setTimeout(retryDonationMusic, 250);
+        window.setTimeout(retryDonationMusic, 900);
+        window.setTimeout(retryDonationMusic, 1800);
+      });
       window.addEventListener("load", () => {
         window.setTimeout(() => {
           document.documentElement.classList.remove("donation-arriving");
           sessionStorage.removeItem("cantohub:donation-arriving");
         }, 180);
+        retryDonationMusic();
+      });
+      window.addEventListener("pageshow", retryDonationMusic);
+      window.addEventListener("focus", retryDonationMusic);
+      document.addEventListener("visibilitychange", retryDonationMusic);
+      ["pointerdown", "keydown", "touchstart"].forEach((eventName) => {
+        window.addEventListener(eventName, retryDonationMusic, { once: true, passive: true });
       });
       window.addEventListener("pagehide", () => donationMusic?.pause());
 
@@ -152,8 +269,80 @@
         if (donationMusic.paused) {
           await startDonationMusic();
         } else {
+          shouldResumeMusic = false;
           donationMusic.pause();
           setMusicState(false);
+        }
+      });
+
+      function closeDonatePanel() {
+        donateModal?.setAttribute("aria-hidden", "true");
+      }
+
+      function resetDonationConfirmation() {
+        document.body.classList.remove("is-donation-selecting", "is-donation-confirming");
+        donationChoices.forEach((button) => button.classList.remove("is-selected"));
+        if (confirmationStageTimer) {
+          window.clearTimeout(confirmationStageTimer);
+          confirmationStageTimer = null;
+        }
+        if (donateBackLabel) {
+          donateBackLabel.textContent = "Back";
+        }
+        donateBackButton?.setAttribute("aria-label", "Return to CantoHub");
+      }
+
+      donatePanelButtons.forEach((button) => {
+        button.addEventListener("click", () => {
+          const panel = donatePanels[button.dataset.donatePanel];
+          if (!panel || !donateModalTitle || !donateModalKicker || !donateModalBody || !donateModal) {
+            return;
+          }
+
+          donateModalKicker.textContent = panel.kicker;
+          donateModalTitle.textContent = panel.title;
+          donateModalBody.innerHTML = panel.body;
+          donateModal.setAttribute("aria-hidden", "false");
+        });
+      });
+
+      donateCloseButtons.forEach((button) => button.addEventListener("click", closeDonatePanel));
+      donationChoices.forEach((button) => {
+        button.addEventListener("click", (event) => {
+          event.preventDefault();
+          closeDonatePanel();
+          document.body.classList.remove("is-donation-selecting", "is-donation-confirming");
+          document.body.offsetWidth;
+          document.body.classList.add("is-donation-selecting");
+          donationChoices.forEach((otherButton) => otherButton.classList.remove("is-selected"));
+          button.classList.add("is-selected");
+          donateBackButton?.setAttribute("aria-label", "Return to donation page");
+          if (confirmationStageTimer) {
+            window.clearTimeout(confirmationStageTimer);
+          }
+          // The pause before the final state lets the selected option become the
+          // focus of the scene before the confirmation button appears.
+          confirmationStageTimer = window.setTimeout(() => {
+            document.body.classList.add("is-donation-confirming");
+            confirmationStageTimer = null;
+          }, 520);
+        });
+      });
+      donateBackButton?.addEventListener("click", (event) => {
+        if (!document.body.classList.contains("is-donation-selecting")) {
+          return;
+        }
+
+        event.preventDefault();
+        resetDonationConfirmation();
+      });
+      window.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          if (document.body.classList.contains("is-donation-selecting")) {
+            resetDonationConfirmation();
+            return;
+          }
+          closeDonatePanel();
         }
       });
     </script>

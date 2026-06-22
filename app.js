@@ -1,3 +1,22 @@
+/**
+ * CantoHub — Discovery engine (shared across index, blocks, stream, and watchlist pages).
+ *
+ * Design intent:
+ *   - One engine, many pages. `init()` inspects which section containers exist in the DOM
+ *     and only renders those, so the same script powers every page without per-page forks.
+ *   - Data flows one way: the immutable Unicode/Unihan source data below + the generated
+ *     `graphData` are transformed into lightweight "card" objects, held in `appState`, and
+ *     rendered into the DOM. UI events mutate `appState`, then call the matching `render*`.
+ *
+ * Key data structures:
+ *   - `unicodeBlocks`  : ordered list of Unicode block descriptors (id, range, metadata).
+ *   - `appState`      : the single source of truth for the current view (active filters,
+ *                       block, pagination offset, and the persisted watchlist).
+ *   - `graphCardCache` / `byKey` maps : de-duplicate work and characters by key in O(1).
+ *
+ * User input (search box) is debounced, length-clamped, and stripped of control
+ * characters before use, and every value written into markup goes through `escapeHTML`.
+ */
 const unicodeBlocks = [
   {
     id: "cjk",
@@ -622,9 +641,14 @@ const shelves = [
   { category: "Hong Kong Writing", label: "Hong Kong Written Forms", note: "Characters strongly associated with local written Cantonese." }
 ];
 
+// Externally-supplied dataset (loaded on the page before this script). Holds the bulk
+// generated Cantonese/Unihan character data. May be undefined on pages that don't load
+// it, which is why almost every access below uses optional chaining.
 const graphData = window.CANTONESE_GRAPH_DATA;
+// Code points that are Simplified-only — we exclude these so CantoHub stays Traditional.
 const simplifiedCodePoints = new Set((graphData?.excludedSimplifiedHex || []).map((hexValue) => Number.parseInt(hexValue, 16)));
 const blockCodePointCache = new Map();
+// Per-tone accent colours (keys are the HK Cantonese tone numbers; "?" = unknown tone).
 const graphToneAccents = {
   "1": "#e50914",
   "2": "#e4b95f",
@@ -637,14 +661,15 @@ const graphToneAccents = {
 
 const discoveryInitials = ["z", "j", "s", "c", "g", "h", "l", "m", "d", "w", "ng", "gw", "kw", "b", "p", "t", "n"];
 const discoveryRows = [];
+let filterChips = [];
 const discoveryFilterGroups = [
-  { label: "Discover", groups: ["Starter"] },
-  { label: "All", groups: ["All"] },
-  { label: "Core", groups: ["Cantonese Core", "Particles", "Pronouns", "Actions", "Descriptions", "Places + Time", "Hong Kong Writing"] },
-  { label: "Study Path", groups: ["Grades"] },
-  { label: "Sounds", groups: ["Tones", "Initials"] },
-  { label: "Meanings", groups: ["Meanings"] },
-  { label: "Unicode", groups: ["Unicode"] }
+  { label: "Discover", hint: "Beginner route", groups: ["Starter"] },
+  { label: "All", hint: "Everything", groups: ["All"] },
+  { label: "Core", hint: "Daily Cantonese", groups: ["Cantonese Core", "Particles", "Pronouns", "Actions", "Descriptions", "Places + Time", "Hong Kong Writing"] },
+  { label: "Study Path", hint: "Grades 1-6", groups: ["Grades"] },
+  { label: "Sounds", hint: "Tones + initials", groups: ["Tones", "Initials"] },
+  { label: "Meanings", hint: "English trails", groups: ["Meanings"] },
+  { label: "Unicode", hint: "Rare archive", groups: ["Unicode"] }
 ];
 const rarityFilters = [
   { key: "common", label: "Common" },
@@ -657,11 +682,15 @@ const rarityFilters = [
 const graphCardCache = new Map();
 const graphSearchIndex = [];
 let rarityObserver;
+let shelfObserver;
 
-const state = {
-  activeCategory: "Discover",
+// Mutable UI state for the shared discovery engine. All rendering functions read
+// from here instead of reading scattered DOM values directly.
+const appState = {
+  activeCategory: "All",
   activeRarity: "all",
   rarityVisibleLimit: 420,
+  shelfVisibleLimit: 12,
   activeBlockId: "cjk",
   offset: 0,
   pageSize: 160,
@@ -669,13 +698,16 @@ const state = {
   activeDialogItem: null
 };
 
-const dom = {
+// Cached DOM references used by the pages that load this shared script. Many of
+// these selectors are optional because different pages expose different sections.
+const appDom = {
   totalCount: document.querySelector("#totalCount"),
   blockCount: document.querySelector("#blockCount"),
   coreCount: document.querySelector("#coreCount"),
   searchInput: document.querySelector("#searchInput"),
   clearSearch: document.querySelector("#clearSearch"),
   categoryFilters: document.querySelector("#categoryFilters"),
+  discoveryJumps: document.querySelectorAll("[data-discovery-jump]"),
   beginnerGuide: document.querySelector("#beginnerGuide"),
   rarityFilters: document.querySelectorAll("[data-rarity-filter]"),
   searchResults: document.querySelector("#searchResults"),
@@ -710,26 +742,35 @@ const dom = {
   saveCharacter: document.querySelector("#saveCharacter")
 };
 
+// Looks up the discovery-filter descriptor matching the currently selected category.
+// Falls back to the first filter ("Discover") so callers always get a valid object.
 function activeDiscoveryFilter() {
-  return discoveryFilterGroups.find((filter) => filter.label === state.activeCategory) ?? discoveryFilterGroups[0];
+  return discoveryFilterGroups.find((filter) => filter.label === appState.activeCategory) ?? discoveryFilterGroups[0];
 }
 
+// Decides whether a given shelf belongs in the current view. "All" shows everything;
+// otherwise the shelf's group has to be listed in the active filter's `groups`.
 function shelfMatchesFilter(shelf) {
-  if (state.activeCategory === "All") {
+  if (appState.activeCategory === "All") {
     return true;
   }
   const shelfGroup = shelf.categoryGroup || shelf.category;
   return activeDiscoveryFilter().groups.includes(shelfGroup);
 }
 
+// How many (Traditional-only) code points actually live in a block, after filtering.
 function countBlock(block) {
   return codePointsForBlock(block).length;
 }
 
+// Adds thousands separators so big counts like "97,000" read nicely.
 function formatNumber(number) {
   return number.toLocaleString("en-US");
 }
 
+// Counts up from 0 to `target` inside `element` over `duration` ms with an ease-out
+// curve. Respects prefers-reduced-motion (just snaps to the final value) and no-ops
+// if the element doesn't exist on this page.
 function animateCount(element, target, duration = 1200) {
   if (!element) {
     return;
@@ -744,8 +785,10 @@ function animateCount(element, target, duration = 1200) {
   }
 
   const start = performance.now();
+  // Cubic ease-out: fast at first, slows as it nears the target. Feels less robotic.
   const easeOut = (progress) => 1 - Math.pow(1 - progress, 3);
 
+  // One animation frame: work out how far through we are and paint that value.
   function tick(now) {
     const progress = Math.min((now - start) / duration, 1);
     const current = Math.round(value * easeOut(progress));
@@ -762,6 +805,32 @@ function animateCount(element, target, duration = 1200) {
   window.requestAnimationFrame(tick);
 }
 
+// Maximum characters accepted from the search box. Anything longer cannot match a
+// real entry and would only waste work, so we clamp the input defensively.
+const MAX_SEARCH_LENGTH = 64;
+
+// Returns a debounced wrapper that delays `callback` until `delay` ms after the last
+// call. Used to keep keystroke-driven search from rebuilding result grids on every key.
+function debounce(callback, delay = 140) {
+  let timerId;
+  return (...args) => {
+    window.clearTimeout(timerId);
+    timerId = window.setTimeout(() => callback(...args), delay);
+  };
+}
+
+// Trims, length-clamps, and strips control characters from raw search input so the
+// rest of the pipeline only ever sees a safe, bounded query string.
+function sanitiseSearchQuery(rawValue) {
+  return String(rawValue ?? "")
+    .replace(/[\u0000-\u001F\u007F]/g, "")
+    .slice(0, MAX_SEARCH_LENGTH)
+    .trim();
+}
+
+// Escapes the five HTML-special characters so user/data text can be safely dropped
+// into innerHTML strings without letting anyone inject markup. Every value we
+// interpolate into a template literal below should pass through here first.
 function escapeHTML(value) {
   return String(value)
     .replaceAll("&", "&amp;")
@@ -771,6 +840,8 @@ function escapeHTML(value) {
     .replaceAll("'", "&#039;");
 }
 
+// Returns the meaning text for a card, truncated to `maxLength` with an ellipsis so
+// long definitions don't blow out the card layout. Falls back to a placeholder.
 function cardDefinition(item, maxLength = 92) {
   const meaning = item.meaning || "No English definition listed.";
   if (meaning.length <= maxLength) {
@@ -779,12 +850,21 @@ function cardDefinition(item, maxLength = 92) {
   return `${meaning.slice(0, maxLength - 1).trim()}…`;
 }
 
+// Classifies a character into a rarity tier (the coloured badges on each card).
+// The logic is a deliberately ordered cascade — we check from rarest to most common
+// and return on the first match, so order matters here. Blocks are the main signal:
+// the further out in the supplementary planes a character lives, the rarer it is and
+// the more likely a device can't even render it. Grade and definition presence are
+// used as tie-breakers near the "common" end. Returns the tier descriptor used for
+// the badge label, icon, and colour.
 function rarityForItem(item) {
   const codePoint = getCodePoint(item.char);
   const block = item.block || getBlockForCodePoint(codePoint)?.id;
   const grade = Number(item.grade);
   const hasDefinition = Boolean(item.meaning && !item.meaning.startsWith("Unicode character outside"));
 
+  // Plane-3 extension blocks (G/H/J) and anything at/above U+30000 are so new/rare
+  // that fonts often have no glyph — flag them as a genuine display risk.
   if (block === "ext-g" || block === "ext-h" || block === "ext-j" || codePoint >= 0x30000) {
     return {
       key: "display-risk",
@@ -795,6 +875,8 @@ function rarityForItem(item) {
     };
   }
 
+  // Later extension blocks plus the compatibility supplement: historical/specialist
+  // forms that usually still render, but you'd rarely meet them in the wild.
   if (block === "ext-e" || block === "ext-f" || block === "ext-i" || block === "compat-supp") {
     return {
       key: "ancient",
@@ -805,6 +887,7 @@ function rarityForItem(item) {
     };
   }
 
+  // Extensions B/C/D — uncommon, mostly names and dictionary entries.
   if (block === "ext-b" || block === "ext-c" || block === "ext-d") {
     return {
       key: "really-rare",
@@ -815,6 +898,8 @@ function rarityForItem(item) {
     };
   }
 
+  // Extension A and compatibility forms, or any auto-generated card we have no real
+  // definition for — uncommon but still safe to show on modern devices.
   if (block === "ext-a" || block === "compat" || (!hasDefinition && item.generated)) {
     return {
       key: "rare",
@@ -825,6 +910,7 @@ function rarityForItem(item) {
     };
   }
 
+  // Has a study grade but it's a higher (later-learned) one — useful, just not daily.
   if (Number.isFinite(grade) && grade >= 3) {
     return {
       key: "uncommon",
@@ -835,6 +921,7 @@ function rarityForItem(item) {
     };
   }
 
+  // Default: nothing flagged it as rare, so treat it as everyday/common.
   return {
     key: "common",
     label: "Common",
@@ -844,10 +931,13 @@ function rarityForItem(item) {
   };
 }
 
+// The rarity-filter descriptor currently selected, or undefined when set to "all".
 function activeRarityFilter() {
-  return rarityFilters.find((filter) => filter.key === state.activeRarity);
+  return rarityFilters.find((filter) => filter.key === appState.activeRarity);
 }
 
+// Builds the full pool of characters used when a rarity filter is active: the curated
+// Cantonese cards plus every graph card, de-duplicated by character (curated wins).
 function rarityCatalog() {
   const byCharacter = new Map();
   cantoneseCards.forEach((item) => byCharacter.set(item.char, item));
@@ -860,13 +950,17 @@ function rarityCatalog() {
   return [...byCharacter.values()];
 }
 
+// Keeps only the items whose rarity tier matches the active filter (or all of them
+// when no rarity is selected).
 function filterByActiveRarity(items) {
-  if (state.activeRarity === "all") {
+  if (appState.activeRarity === "all") {
     return items;
   }
-  return items.filter((item) => rarityForItem(item).key === state.activeRarity);
+  return items.filter((item) => rarityForItem(item).key === appState.activeRarity);
 }
 
+// Splits an array into fixed-size chunks — used to break a long rarity list into
+// several scrollable shelves rather than one giant row.
 function chunkItems(items, size) {
   const chunks = [];
   for (let index = 0; index < items.length; index += size) {
@@ -875,10 +969,14 @@ function chunkItems(items, size) {
   return chunks;
 }
 
+// Formats a code point as an upper-case hex string, zero-padded to at least 4 digits
+// (e.g. 0x4e00 -> "4E00") so it matches the usual "U+XXXX" notation.
 function hex(codePoint) {
   return codePoint.toString(16).toUpperCase().padStart(4, "0");
 }
 
+// Turns a code point into its actual character. Wrapped in try/catch because invalid
+// code points throw — in that case we just return "" rather than crash a render.
 function toCharacter(codePoint) {
   try {
     return String.fromCodePoint(codePoint);
@@ -887,22 +985,31 @@ function toCharacter(codePoint) {
   }
 }
 
+// Code point of the first character in a string. Array.from handles surrogate pairs
+// correctly, so this works for supplementary-plane characters too.
 function getCodePoint(character) {
   return Array.from(character)[0]?.codePointAt(0);
 }
 
+// Human-readable "U+start-U+end" label for a block's range.
 function formatRange(block) {
   return `U+${hex(block.start)}-U+${hex(block.end)}`;
 }
 
+// Finds which Unicode block (if any) a code point falls inside.
 function getBlockForCodePoint(codePoint) {
   return unicodeBlocks.find((block) => codePoint >= block.start && codePoint <= block.end);
 }
 
+// True for code points we want to show — i.e. valid ones that aren't on the
+// simplified-only exclusion list, since CantoHub focuses on Traditional forms.
 function isTraditionalCodePoint(codePoint) {
   return Number.isFinite(codePoint) && !simplifiedCodePoints.has(codePoint);
 }
 
+// Returns every Traditional code point in a block, building and caching the list on
+// first request. Caching matters because some blocks span tens of thousands of code
+// points and we walk them more than once (stats, stream paging, samples).
 function codePointsForBlock(block) {
   if (blockCodePointCache.has(block.id)) {
     return blockCodePointCache.get(block.id);
@@ -918,7 +1025,12 @@ function codePointsForBlock(block) {
   return codePoints;
 }
 
+// Turns one raw graph-data entry (a positional array from CANTONESE_GRAPH_DATA) into
+// a full card object the rest of the app understands. The destructuring below mirrors
+// the fixed column order the data is generated in. The result is also cached by
+// character so we only do this conversion once per character.
 function parseGraphCard(entry, category = "Unicode Cantonese") {
+  // Positional unpack of the entry array — this column order is the data contract.
   const [hexValue, readings, initial, tone, block, hasSimplifiedVariant, definition = "", grade = "", core = "", strokes = ""] = entry;
   const char = toCharacter(Number.parseInt(hexValue, 16));
   const blockName = graphData?.blocks?.[block] || block || "Unicode";
@@ -928,6 +1040,8 @@ function parseGraphCard(entry, category = "Unicode Cantonese") {
     jyutping: readings,
     meaning,
     category,
+    // Everything searchable about the card flattened into a tag list (empties dropped)
+    // so the search box can match on hex, reading, tone, block, meaning, grade, etc.
     tags: [hexValue, `U+${hexValue}`, readings, initial, `tone ${tone}`, blockName, definition, grade ? `grade ${grade}` : "", core].filter(Boolean),
     accent: graphToneAccents[tone] || "#31c7d8",
     generated: true,
@@ -946,10 +1060,15 @@ function parseGraphCard(entry, category = "Unicode Cantonese") {
   return item;
 }
 
+// All raw character entries from the loaded graph data (empty if none loaded).
 function graphEntries() {
   return graphData?.chars || [];
 }
 
+// Card object for a graph entry, served from cache when we've already parsed it.
+// If a `category` override is passed we return a shallow copy with that category so
+// the same underlying character can appear under different shelves without clobbering
+// the cached original.
 function graphCard(entry, category) {
   const [hexValue] = entry;
   const char = toCharacter(Number.parseInt(hexValue, 16));
@@ -960,6 +1079,11 @@ function graphCard(entry, category) {
   return category ? { ...cached, category } : cached;
 }
 
+// Assigns a "learning stage" weight to an entry, used purely for sorting so the most
+// useful characters float to the top of generated shelves. Lower = earlier/more
+// useful. Order of checks defines the priority: curated cards first (0), then by
+// school grade, then HK core lists, then defined CJK, then everything else ranked by
+// stroke count so rare/complex forms sink to the bottom.
 function graphStageWeight(entry) {
   const [hexValue, readings, initial, tone, block, hasSimplifiedVariant, definition = "", grade = "", core = "", strokes = ""] = entry;
   const char = toCharacter(Number.parseInt(hexValue, 16));
@@ -984,6 +1108,9 @@ function graphStageWeight(entry) {
   return 20 + Number.parseInt(strokes || "0", 10);
 }
 
+// Sorts entries for display without mutating the original array. Primary key is the
+// stage weight above; ties break on stroke count (column 9, simpler first) and then
+// on code point so the order is stable and deterministic.
 function sortGraphEntries(entries) {
   return [...entries].sort((a, b) => {
     const weight = graphStageWeight(a) - graphStageWeight(b);
@@ -999,21 +1126,37 @@ function sortGraphEntries(entries) {
   });
 }
 
+// Convenience: sort a set of entries, take the best `limit`, and turn them into cards
+// tagged with the given category. This is the workhorse for building shelf contents.
 function takeCards(entries, category, limit = 28) {
   return sortGraphEntries(entries).slice(0, limit).map((entry) => graphCard(entry, category));
 }
 
+// Builds the big list of discovery shelves (the curated + auto-generated rows shown on
+// the home page). It's lazy and memoised: it bails early if there's no graph data or
+// if `discoveryRows` was already populated, so the heavy filtering only runs once.
+// The little `by*` helpers below are just readable shorthands for filtering the raw
+// entries by their positional columns (grade, tone, initial, meaning regex, block).
 function buildDiscoveryRows() {
   if (!graphData?.chars?.length || discoveryRows.length) {
     return discoveryRows;
   }
 
   const entries = graphEntries();
+  // Column-based filters: [2]=initial, [3]=tone, [4]=block, [6]=definition, [7]=grade.
+  // Tone/initial filters also require a definition ([6]) so shelves stay meaningful.
   const byGrade = (grade) => entries.filter((entry) => entry[7] === String(grade));
   const byTone = (tone) => entries.filter((entry) => entry[3] === String(tone) && entry[6]);
   const byInitial = (initial) => entries.filter((entry) => entry[2] === initial && entry[6]);
   const byMeaning = (pattern) => entries.filter((entry) => pattern.test(entry[6] || ""));
   const byBlock = (block) => entries.filter((entry) => entry[4] === block);
+  // Factory for the meaning-based "Starter" shelves so we don't repeat the boilerplate.
+  const starterShelf = (label, pattern, note, limit = 38) => ({
+    label,
+    note,
+    categoryGroup: "Starter",
+    items: takeCards(byMeaning(pattern), label, limit)
+  });
 
   discoveryRows.push(
     {
@@ -1050,6 +1193,50 @@ function buildDiscoveryRows() {
       categoryGroup: "Starter",
       items: cantoneseCards.filter((item) => item.category === "Actions")
     },
+    starterShelf(
+      "Numbers + Time You Can Spot",
+      /\b(one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|day|month|year|time|morning|evening|night|now|old|new)\b/i,
+      "Fast visual wins: numbers, dates, time words, and common calendar meanings."
+    ),
+    starterShelf(
+      "People, Family, And Self",
+      /\b(person|people|man|woman|child|son|daughter|father|mother|elder|you|he|she|self|friend|teacher|student|name)\b/i,
+      "Characters that help beginners connect writing to people and relationships."
+    ),
+    starterShelf(
+      "Food, Drink, And Markets",
+      /\b(eat|food|meal|rice|tea|drink|wine|cook|meat|fish|market|money|buy|sell|salt|sweet)\b/i,
+      "Daily-life meanings that make the character list feel less abstract."
+    ),
+    starterShelf(
+      "Movement Through A City",
+      /\b(go|come|walk|run|move|return|enter|leave|road|street|city|village|house|home|door|vehicle|cart|travel)\b/i,
+      "A route-like shelf for movement, places, streets, homes, and travel."
+    ),
+    starterShelf(
+      "Nature Shapes",
+      /\b(water|fire|earth|wood|tree|mountain|river|rain|wind|sun|moon|flower|grass|bird|fish|stone|field)\b/i,
+      "Characters with concrete nature meanings that are easier to picture."
+    ),
+    starterShelf(
+      "Feelings + Descriptions",
+      /\b(good|bad|beautiful|bright|dark|happy|sad|anger|fear|love|hate|tired|strong|weak|large|small|long|short)\b/i,
+      "Adjectives and feeling words for building memory hooks."
+    ),
+    starterShelf(
+      "Questions, Speech, And Text",
+      /\b(question|ask|speak|talk|say|voice|sound|word|letter|character|write|read|book|learn|teach|meaning)\b/i,
+      "A language-about-language shelf for speech, writing, learning, and questions."
+    ),
+    {
+      label: "Hong Kong Street Finds",
+      note: "Local written Cantonese and Hong Kong-flavoured forms that make the system feel alive.",
+      categoryGroup: "Starter",
+      items: [
+        ...cantoneseCards.filter((item) => item.category === "Hong Kong Writing"),
+        ...takeCards(byMeaning(/\b(Hong Kong|Cantonese|elevator|lift|street|market|shop|tea|money)\b/i), "HK Street Find", 28)
+      ]
+    },
     {
       label: "By Cantonese",
       note: "Local written Cantonese, particles, verbs, pronouns, and everyday HK forms.",
@@ -1064,6 +1251,9 @@ function buildDiscoveryRows() {
     }
   );
 
+  // Grades 2-6 each get their own shelf (grade 1 already added above as "Recently
+  // Studied"), then one shelf per tone, then one per Jyutping initial. Generating
+  // these in loops keeps the data-driven shelves consistent and easy to extend.
   for (let grade = 2; grade <= 6; grade += 1) {
     discoveryRows.push({
       label: `Grade ${grade}`,
@@ -1091,6 +1281,8 @@ function buildDiscoveryRows() {
     });
   }
 
+  // Definition-driven theme shelves: each pair is [shelf label, meaning regex]. The
+  // regex is matched against the Unihan English meaning to group characters by topic.
   const meaningShelves = [
     ["People + Family", /\b(person|people|man|woman|child|son|daughter|father|mother|family|elder|you|he|she)\b/i],
     ["Speech + Text", /\b(speak|talk|say|word|letter|character|write|read|book|sound|voice)\b/i],
@@ -1113,6 +1305,7 @@ function buildDiscoveryRows() {
     });
   }
 
+  // Per-Unicode-block shelves for the "Unicode" archive view: [label, block id, note].
   const blockShelves = [
     ["Core CJK Defined", "cjk", "The main Traditional Chinese / Han block with English meanings."],
     ["Extension A", "ext-a", "Less common dictionary and regional forms."],
@@ -1134,10 +1327,16 @@ function buildDiscoveryRows() {
     });
   }
 
+  // Populate the flat search index once, while we already have every entry in hand,
+  // so the search box can scan all graph cards without rebuilding shelves.
   graphSearchIndex.push(...entries.map((entry) => graphCard(entry)));
   return discoveryRows;
 }
 
+// Builds a card for an arbitrary code point that isn't in our curated/graph data —
+// e.g. a tile the user clicked in the raw Unicode stream. Reuses the cached graph card
+// if one happens to exist; otherwise synthesises a minimal placeholder card using
+// whatever block it falls in.
 function generatedCharacter(codePoint) {
   const existingGraphCard = graphCardCache.get(toCharacter(codePoint));
   if (existingGraphCard) {
@@ -1156,10 +1355,15 @@ function generatedCharacter(codePoint) {
   };
 }
 
+// Resolves a character string to its best available card: curated first, then a cached
+// graph card, falling back to a generated placeholder so this never returns undefined.
 function getCardByCharacter(character) {
   return cantoneseCards.find((item) => item.char === character) ?? graphCardCache.get(character) ?? generatedCharacter(getCodePoint(character));
 }
 
+// Reads the saved-character watchlist out of localStorage. Wrapped in try/catch since
+// storage can be unavailable (private mode) or hold corrupt JSON — either way we just
+// start from an empty list rather than letting the whole app fail to load.
 function loadWatchlist() {
   try {
     return JSON.parse(localStorage.getItem("cantonese-watchlist") || "[]");
@@ -1168,24 +1372,29 @@ function loadWatchlist() {
   }
 }
 
+// Persists the current watchlist back to localStorage as JSON.
 function saveWatchlist() {
-  localStorage.setItem("cantonese-watchlist", JSON.stringify(state.watchlist));
+  localStorage.setItem("cantonese-watchlist", JSON.stringify(appState.watchlist));
 }
 
+// Whether a character is already on the watchlist.
 function isSaved(character) {
-  return state.watchlist.includes(character);
+  return appState.watchlist.includes(character);
 }
 
+// Adds or removes a character from the watchlist, then persists and re-renders.
+// `force` lets callers force a specific state (true = ensure saved); when omitted it
+// just flips whatever the current state is. Always saves + refreshes the UI after.
 function toggleSaved(character, force) {
   const exists = isSaved(character);
   const shouldSave = typeof force === "boolean" ? force : !exists;
 
   if (shouldSave && !exists) {
-    state.watchlist.push(character);
+    appState.watchlist.push(character);
   }
 
   if (!shouldSave && exists) {
-    state.watchlist = state.watchlist.filter((item) => item !== character);
+    appState.watchlist = appState.watchlist.filter((item) => item !== character);
   }
 
   saveWatchlist();
@@ -1193,6 +1402,36 @@ function toggleSaved(character, force) {
   updateDialogSaveButton();
 }
 
+// Supplementary-plane characters (U+20000 and up) are the ones fonts most often can't
+// render, so for those we show a styled placeholder instead of a broken tofu box.
+function needsGlyphPlaceholder(item) {
+  const codePoint = getCodePoint(item.char);
+  return Number.isFinite(codePoint) && codePoint >= 0x20000;
+}
+
+// HTML for the "font said nope" placeholder shown in place of an unrenderable glyph.
+// `context` switches between the card layout and the larger dialog layout. The code
+// label is escaped before going into the markup string.
+function glyphPlaceholderMarkup(item, context = "card") {
+  const codePoint = getCodePoint(item.char);
+  const codeLabel = Number.isFinite(codePoint) ? `U+${hex(codePoint)}` : "Rare glyph";
+  const className = context === "dialog" ? "glyph-placeholder glyph-placeholder-dialog" : "poster-main poster-main-placeholder";
+
+  return `
+    <span class="${className}" aria-label="${escapeHTML(codeLabel)} glyph placeholder">
+      <span class="glyph-placeholder-mark" aria-hidden="true">?</span>
+      <span class="glyph-placeholder-copy">
+        <strong>${escapeHTML(codeLabel)}</strong>
+        <small>font said nope</small>
+      </span>
+    </span>
+  `;
+}
+
+// Builds one clickable poster card for a character. `compact` slightly shortens the
+// definition for dense carousels; `index` staggers the entrance animation. Colours come
+// from the rarity tier, the glyph falls back to a placeholder when needed, and clicking
+// opens the detail dialog. Everything interpolated into innerHTML is escaped.
 function makeCard(item, compact = false, index = 0) {
   const button = document.createElement("button");
   const rarity = rarityForItem(item);
@@ -1200,18 +1439,21 @@ function makeCard(item, compact = false, index = 0) {
   button.className = `poster-card rarity-${rarity.key}`;
   button.style.setProperty("--accent", rarity.color);
   button.style.setProperty("--rarity-color", rarity.color);
+  // Stagger the fade-in, but cap at the 8th card so a long row doesn't end up with a
+  // visibly slow cascade.
   button.style.setProperty("--card-delay", `${Math.min(index, 8) * 18}ms`);
   button.setAttribute("aria-label", `${item.char} ${item.jyutping}`);
 
   const saved = isSaved(item.char);
   const definition = cardDefinition(item, compact ? 88 : 124);
+  const mainGlyph = needsGlyphPlaceholder(item) ? glyphPlaceholderMarkup(item) : `<span class="poster-main">${escapeHTML(item.char)}</span>`;
   button.innerHTML = `
     <span class="save-badge" aria-hidden="true">${saved ? "✓" : "+"}</span>
     <span class="poster-tags">
       <span class="poster-tag">${escapeHTML(item.hex ? `U+${item.hex}` : item.category)}</span>
       <span class="rarity-badge"><span aria-hidden="true">${rarity.icon}</span>${escapeHTML(rarity.label)}</span>
     </span>
-    <span class="poster-main">${escapeHTML(item.char)}</span>
+    ${mainGlyph}
     <span class="poster-title">${escapeHTML(item.jyutping)}</span>
     <span class="poster-meta">${escapeHTML(item.category)}</span>
     <span class="poster-note"><span class="poster-note-label">Meaning</span>${escapeHTML(definition)}</span>
@@ -1221,6 +1463,10 @@ function makeCard(item, compact = false, index = 0) {
   return button;
 }
 
+// Wraps a list of cards in a horizontally-scrolling carousel with prev/next buttons.
+// The buttons don't wire their own handlers — they carry data attributes and a shared
+// delegated click listener (in bindEvents) does the scrolling, so we avoid one listener
+// per arrow. `id` ties the buttons to their scroll row.
 function createCarousel(label, items, id) {
   const shell = document.createElement("div");
   shell.className = "carousel-shell";
@@ -1251,6 +1497,9 @@ function createCarousel(label, items, id) {
   return shell;
 }
 
+// Smoothly scrolls a carousel row one "page" left or right (direction -1 / +1). We
+// scroll by whichever is bigger: roughly one card+gap, or 78% of the visible width, so
+// it advances nicely whether cards are big or small.
 function scrollCarousel(row, direction) {
   if (!row) {
     return;
@@ -1262,47 +1511,81 @@ function scrollCarousel(row, direction) {
   row.scrollBy({ left: amount * direction, behavior: "smooth" });
 }
 
+// Fills in the three hero counters (total Han positions, number of blocks, core node
+// count), each with the count-up animation. Only runs where those elements exist.
 function renderStats() {
   const totalHan = unicodeBlocks.filter((block) => block.kind === "han").reduce((sum, block) => sum + countBlock(block), 0);
-  animateCount(dom.totalCount, totalHan, 1500);
-  animateCount(dom.blockCount, unicodeBlocks.length, 900);
-  animateCount(dom.coreCount, graphData?.meta?.traditionalNodeCount || cantoneseCards.length, 1300);
+  animateCount(appDom.totalCount, totalHan, 1500);
+  animateCount(appDom.blockCount, unicodeBlocks.length, 900);
+  animateCount(appDom.coreCount, graphData?.meta?.traditionalNodeCount || cantoneseCards.length, 1300);
 }
 
+// Renders the discovery category chips and keeps their active state in sync with
+// appState. The beginner guide only shows in the default "Discover" view with no rarity
+// filter applied.
 function renderFilters() {
-  dom.beginnerGuide?.classList.toggle("is-hidden", state.activeCategory !== "Discover" || state.activeRarity !== "all");
-  dom.categoryFilters.replaceChildren(
-    ...discoveryFilterGroups.map((filter) => {
+  appDom.beginnerGuide?.classList.toggle("is-hidden", appState.activeCategory !== "Discover" || appState.activeRarity !== "all");
+
+  // Build the chips once, then only update active classes on later calls so the
+  // transition can animate and keyboard focus is preserved across clicks.
+  if (!filterChips.length) {
+    filterChips = discoveryFilterGroups.map((filter) => {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = `filter-chip${filter.label === state.activeCategory ? " is-active" : ""}`;
-      button.textContent = filter.label;
+      button.className = "filter-chip";
+      button.dataset.category = filter.label;
+      button.innerHTML = `<strong>${escapeHTML(filter.label)}</strong><small>${escapeHTML(filter.hint)}</small>`;
       button.addEventListener("click", () => {
-        state.activeCategory = filter.label;
-        state.activeRarity = "all";
-        state.rarityVisibleLimit = 420;
-        renderFilters();
-        renderRarityFilters();
-        renderFeatured();
-        renderShelves();
+        selectDiscoveryCategory(filter.label);
       });
       return button;
-    })
-  );
-}
+    });
+    appDom.categoryFilters.replaceChildren(...filterChips);
+  }
 
-function renderRarityFilters() {
-  dom.rarityFilters.forEach((button) => {
-    const isActive = button.dataset.rarityFilter === state.activeRarity;
+  filterChips.forEach((button) => {
+    const isActive = button.dataset.category === appState.activeCategory;
     button.classList.toggle("is-active", isActive);
     button.setAttribute("aria-pressed", String(isActive));
   });
 }
 
+// Switches the active discovery category and re-renders everything that depends on it.
+// Picking a category clears any rarity filter and resets the lazy-load limits so the
+// new view starts from the top. `shouldScroll` jumps to the spotlight section, used
+// when the change came from a "jump" link elsewhere on the page.
+function selectDiscoveryCategory(label, shouldScroll = false) {
+  appState.activeCategory = label;
+  appState.activeRarity = "all";
+  appState.rarityVisibleLimit = 420;
+  appState.shelfVisibleLimit = 12;
+  renderFilters();
+  renderRarityFilters();
+  renderFeatured();
+  renderShelves();
+
+  if (shouldScroll) {
+    document.querySelector("#spotlight")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
+
+// Syncs the active/aria-pressed state of the rarity filter buttons with appState.
+function renderRarityFilters() {
+  appDom.rarityFilters.forEach((button) => {
+    const isActive = button.dataset.rarityFilter === appState.activeRarity;
+    button.classList.toggle("is-active", isActive);
+    button.setAttribute("aria-pressed", String(isActive));
+  });
+}
+
+// The card set for the current view, applying rarity and category filters in turn.
+// When a rarity is active we widen the pool to the whole catalog; otherwise we stick to
+// the curated cards. If category filtering ends up empty we fall back to the unfiltered
+// rarity list so the page is never blank.
 function filteredCards() {
-  const source = state.activeRarity === "all" ? cantoneseCards : rarityCatalog();
+  const source = appState.activeRarity === "all" ? cantoneseCards : rarityCatalog();
   const rarityFiltered = filterByActiveRarity(source);
-  if (state.activeCategory === "All" || state.activeRarity !== "all") {
+  if (appState.activeCategory === "All" || appState.activeRarity !== "all") {
     return rarityFiltered;
   }
   const activeGroups = activeDiscoveryFilter().groups;
@@ -1310,22 +1593,29 @@ function filteredCards() {
   return filtered.length ? filtered : rarityFiltered;
 }
 
+// Renders the spotlight/featured row at the top of the discovery area. When no rarity
+// filter is on, it features the first matching discovery shelf (with its title + note);
+// otherwise it just shows the first 24 filtered cards.
 function renderFeatured() {
   const firstDiscoveryRow = buildDiscoveryRows().find((row) => shelfMatchesFilter(row));
   const cards =
-    state.activeRarity === "all" && firstDiscoveryRow?.items?.length
+    appState.activeRarity === "all" && firstDiscoveryRow?.items?.length
       ? firstDiscoveryRow.items.slice(0, 24)
       : filteredCards().slice(0, 24);
-  dom.spotlightTitle.textContent = firstDiscoveryRow?.label ?? "Featured";
-  dom.spotlightMeta.textContent = firstDiscoveryRow?.note ?? "Characters selected from the current view.";
-  dom.featuredRow.replaceChildren(...cards.map((item, index) => makeCard(item, false, index)));
+  appDom.spotlightTitle.textContent = firstDiscoveryRow?.label ?? "Featured";
+  appDom.spotlightMeta.textContent = firstDiscoveryRow?.note ?? "Characters selected from the current view.";
+  appDom.featuredRow.replaceChildren(...cards.map((item, index) => makeCard(item, false, index)));
 }
 
+// Prepares the shelves shown when a rarity filter is active. Pulls every catalog item
+// of that tier, caps it at the current lazy-load limit, then splits the visible slice
+// into chunks of 72 so each renders as its own "Volume" shelf. Returns the totals plus
+// the shelf descriptors so the caller can also show a "load more" prompt.
 function buildRarityShelves() {
   const filter = activeRarityFilter();
   const label = filter?.label ?? "Rarity";
-  const matches = rarityCatalog().filter((item) => rarityForItem(item).key === state.activeRarity);
-  const visible = matches.slice(0, state.rarityVisibleLimit);
+  const matches = rarityCatalog().filter((item) => rarityForItem(item).key === appState.activeRarity);
+  const visible = matches.slice(0, appState.rarityVisibleLimit);
   const chunks = chunkItems(visible, 72);
 
   return {
@@ -1343,8 +1633,12 @@ function buildRarityShelves() {
   };
 }
 
+// Adds the "load more" affordance under the rarity shelves when there's more to show.
+// It works two ways: an explicit button, plus an IntersectionObserver that auto-loads
+// the next batch when the loader scrolls near the viewport (infinite scroll). Bails out
+// when nothing's left, or when no rarity filter is active.
 function appendRarityLoader(shown, total) {
-  if (state.activeRarity === "all" || shown >= total) {
+  if (appState.activeRarity === "all" || shown >= total) {
     return;
   }
 
@@ -1355,10 +1649,12 @@ function appendRarityLoader(shown, total) {
       Load more ${formatNumber(Math.min(420, total - shown))} characters
     </button>
   `;
-  dom.shelves.append(loader);
+  appDom.shelves.append(loader);
 
+  // Raise the visible limit by a batch and re-render. renderShelves rebuilds the loader
+  // afterwards, so each click/scroll naturally sets up the next one.
   const loadMore = () => {
-    state.rarityVisibleLimit += 420;
+    appState.rarityVisibleLimit += 420;
     renderFeatured();
     renderShelves();
   };
@@ -1366,7 +1662,17 @@ function appendRarityLoader(shown, total) {
   const button = loader.querySelector("#loadMoreRarity");
   button.addEventListener("click", loadMore);
 
+  // Tear down any previous observer before making a new one so we never leak observers
+  // or fire two at once. If the browser lacks IntersectionObserver, the button still
+  // works as a manual fallback.
   rarityObserver?.disconnect();
+  if (!("IntersectionObserver" in window)) {
+    return;
+  }
+
+  // rootMargin pre-loads ~520px before the loader is actually visible, so the next batch
+  // is usually ready by the time the user reaches the bottom. Disconnect on first hit so
+  // it only fires once per loader.
   rarityObserver = new IntersectionObserver((entries) => {
     if (entries.some((entry) => entry.isIntersecting)) {
       rarityObserver?.disconnect();
@@ -1376,14 +1682,90 @@ function appendRarityLoader(shown, total) {
   rarityObserver.observe(loader);
 }
 
+// Same idea as appendRarityLoader, but for the main discovery shelves: a "load more
+// shelves" button plus an IntersectionObserver that reveals 8 more shelves at a time as
+// the user scrolls down. No-op once every shelf is on screen.
+function appendShelfLoader(shown, total) {
+  if (shown >= total) {
+    return;
+  }
+
+  const loader = document.createElement("section");
+  loader.className = "shelf shelf-loader";
+  loader.innerHTML = `
+    <button type="button" class="secondary-action" id="loadMoreShelves">
+      Load more shelves (${formatNumber(total - shown)} left)
+    </button>
+  `;
+  appDom.shelves.append(loader);
+
+  const loadMoreShelves = () => {
+    appState.shelfVisibleLimit += 8;
+    renderShelves();
+  };
+
+  const button = loader.querySelector("#loadMoreShelves");
+  button.addEventListener("click", loadMoreShelves);
+
+  // Clear the old observer first; fall back to the manual button if unsupported.
+  shelfObserver?.disconnect();
+  if (!("IntersectionObserver" in window)) {
+    return;
+  }
+
+  // Slightly larger pre-load margin than the rarity loader since shelves are taller.
+  shelfObserver = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) {
+      shelfObserver?.disconnect();
+      loadMoreShelves();
+    }
+  }, { rootMargin: "620px" });
+  shelfObserver.observe(loader);
+}
+
+// Picks a CSS variant class for a shelf based on its position, purely for visual
+// rhythm so the page isn't a monotonous stack of identical rows. The pattern differs
+// per view: "Discover" gets the most varied layout (hero/wide/compact/spotlight),
+// "All" and the rest get a lighter sprinkle.
+function shelfVariantClass(index) {
+  if (appState.activeCategory === "Discover") {
+    if (index === 0 || index === 5) {
+      return " shelf-hero";
+    }
+
+    if (index === 2 || index === 8) {
+      return " shelf-wide";
+    }
+
+    if (index === 4 || index === 9) {
+      return " shelf-compact";
+    }
+
+    return index % 3 === 0 ? " shelf-spotlight" : "";
+  }
+
+  if (appState.activeCategory === "All") {
+    return index % 5 === 0 ? " shelf-wide" : "";
+  }
+
+  return index % 4 === 0 ? " shelf-spotlight" : "";
+}
+
+// The main shelf renderer. Two distinct paths: when a rarity filter is active it shows
+// the chunked rarity volumes; otherwise it shows the discovery + base category shelves
+// filtered to the active category, capped by the lazy-load limit. Old observers are
+// disconnected up front so we don't keep stale infinite-scroll watchers around after a
+// re-render.
 function renderShelves() {
   rarityObserver?.disconnect();
+  shelfObserver?.disconnect();
 
-  if (state.activeRarity !== "all") {
+  // --- Rarity-filter path: render the pre-chunked "Volume" shelves and a loader. ---
+  if (appState.activeRarity !== "all") {
     const rarityData = buildRarityShelves();
     const shelfElements = rarityData.shelves.map((shelf, index) => {
       const section = document.createElement("section");
-      section.className = "shelf";
+      section.className = `shelf${appState.activeCategory === "Discover" && index % 3 === 0 ? " shelf-spotlight" : ""}`;
       section.style.setProperty("--shelf-delay", `${Math.min(index, 8) * 36}ms`);
       section.innerHTML = `
         <div class="shelf-heading">
@@ -1391,15 +1773,16 @@ function renderShelves() {
           <p>${shelf.items.length} shown here · ${shelf.note}</p>
         </div>
       `;
-      section.append(createCarousel(shelf.label, shelf.items, `rarityRow-${state.activeRarity}-${index}`));
+      section.append(createCarousel(shelf.label, shelf.items, `rarityRow-${appState.activeRarity}-${index}`));
       return section;
     });
 
-    dom.shelves.replaceChildren(...shelfElements);
+    appDom.shelves.replaceChildren(...shelfElements);
     appendRarityLoader(rarityData.shown, rarityData.total);
     return;
   }
 
+  // --- Normal path: curated category shelves built from the static `shelves` config. ---
   const baseRows = shelves.map((shelf) => ({
     ...shelf,
     label: shelf.label,
@@ -1408,14 +1791,17 @@ function renderShelves() {
     items: cantoneseCards.filter((item) => item.category === shelf.category)
   }));
 
-  const shelfElements = [...buildDiscoveryRows(), ...baseRows]
+  // Combine generated discovery rows with the curated base rows, drop any empty shelves,
+  // and keep only those matching the active category filter.
+  const matchingShelves = [...buildDiscoveryRows(), ...baseRows]
     .filter((shelf) => shelf.items?.length)
+    .filter(shelfMatchesFilter);
+
+  const visibleShelves = matchingShelves.slice(0, appState.shelfVisibleLimit);
+  const shelfElements = visibleShelves
     .map((shelf, index) => {
-      if (!shelfMatchesFilter(shelf)) {
-        return null;
-      }
       const section = document.createElement("section");
-      section.className = "shelf";
+      section.className = `shelf${shelfVariantClass(index)}`;
       section.style.setProperty("--shelf-delay", `${Math.min(index, 8) * 36}ms`);
       section.innerHTML = `
         <div class="shelf-heading">
@@ -1424,17 +1810,21 @@ function renderShelves() {
         </div>
       `;
 
-      section.append(createCarousel(shelf.label, shelf.items, `shelfRow-${state.activeCategory.replace(/\W+/g, "-")}-${index}`));
+      section.append(createCarousel(shelf.label, shelf.items, `shelfRow-${appState.activeCategory.replace(/\W+/g, "-")}-${index}`));
 
       return section;
     })
     .filter(Boolean);
 
-  dom.shelves.replaceChildren(...shelfElements);
+  appDom.shelves.replaceChildren(...shelfElements);
+  appendShelfLoader(visibleShelves.length, matchingShelves.length);
 }
 
+// Renders the grid of Unicode block cards. Clicking a block either scrolls to the
+// stream on the same page, or (when the stream lives on its own page) stashes the chosen
+// block in sessionStorage and navigates to stream.html so the choice carries over.
 function renderBlocks() {
-  dom.blockGrid.replaceChildren(
+  appDom.blockGrid.replaceChildren(
     ...unicodeBlocks.map((block) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -1447,14 +1837,25 @@ function renderBlocks() {
         <span class="block-sample" aria-hidden="true">${sampleForBlock(block)}</span>
       `;
       button.addEventListener("click", () => {
-        chooseBlock(block.id);
-        document.querySelector("#stream").scrollIntoView({ behavior: "smooth", block: "start" });
+        const stream = document.querySelector("#stream");
+        if (stream) {
+          chooseBlock(block.id);
+          stream.scrollIntoView({ behavior: "smooth", block: "start" });
+        } else {
+          // Blocks live on their own page now — carry the choice to the Stream page.
+          try {
+            sessionStorage.setItem("cantohub:active-block", block.id);
+          } catch {}
+          window.location.href = "stream.html";
+        }
       });
       return button;
     })
   );
 }
 
+// Picks three representative sample characters spread across a block (start, quarter,
+// half) to preview it on the block card. Step is clamped to at least 1 for tiny blocks.
 function sampleForBlock(block) {
   const codePoints = codePointsForBlock(block);
   const step = Math.max(1, Math.floor(codePoints.length / 4));
@@ -1464,8 +1865,10 @@ function sampleForBlock(block) {
     .join("");
 }
 
+// Populates the block <select> dropdown (Stream page) with one option per block and
+// sets it to the currently active block.
 function renderBlockSelect() {
-  dom.blockSelect.replaceChildren(
+  appDom.blockSelect.replaceChildren(
     ...unicodeBlocks.map((block) => {
       const option = document.createElement("option");
       option.value = block.id;
@@ -1473,26 +1876,42 @@ function renderBlockSelect() {
       return option;
     })
   );
-  dom.blockSelect.value = state.activeBlockId;
+  appDom.blockSelect.value = appState.activeBlockId;
 }
 
+// Switches the active block: resets paging to the first page, syncs the dropdown,
+// remembers the choice in sessionStorage (so it survives a page hop), and re-renders
+// the stream.
 function chooseBlock(blockId) {
-  state.activeBlockId = blockId;
-  state.offset = 0;
-  dom.blockSelect.value = blockId;
+  appState.activeBlockId = blockId;
+  appState.offset = 0;
+  if (appDom.blockSelect) {
+    appDom.blockSelect.value = blockId;
+  }
+  try {
+    sessionStorage.setItem("cantohub:active-block", blockId);
+  } catch {}
   renderStream();
 }
 
+// The block object currently selected, defaulting to the first block if the id is bad.
 function activeBlock() {
-  return unicodeBlocks.find((block) => block.id === state.activeBlockId) ?? unicodeBlocks[0];
+  return unicodeBlocks.find((block) => block.id === appState.activeBlockId) ?? unicodeBlocks[0];
 }
 
+// Renders one page of the raw character stream for the active block. Works out the
+// current page window from appState.offset/pageSize, builds a tile per code point into a
+// document fragment (one DOM insert instead of many), updates the heading/range meta,
+// and enables/disables the prev/next buttons at the ends of the list.
 function renderStream() {
+  if (!appDom.characterStream) {
+    return;
+  }
   const block = activeBlock();
   const codePoints = codePointsForBlock(block);
   const total = codePoints.length;
-  const startIndex = state.offset;
-  const endIndex = Math.min(total, startIndex + state.pageSize);
+  const startIndex = appState.offset;
+  const endIndex = Math.min(total, startIndex + appState.pageSize);
   const fragment = document.createDocumentFragment();
 
   for (let index = startIndex; index < endIndex; index += 1) {
@@ -1508,21 +1927,29 @@ function renderStream() {
     fragment.append(tile);
   }
 
-  dom.activeBlockName.textContent = block.name;
-  dom.activeBlockDescription.textContent = block.description;
-  dom.rangeMeta.textContent = `${formatRange(block)} · ${formatNumber(total)} positions`;
-  dom.characterStream.replaceChildren(fragment);
-  dom.prevPage.disabled = state.offset === 0;
-  dom.nextPage.disabled = endIndex >= total;
-  dom.pageMeta.textContent = `${formatNumber(startIndex + 1)}-${formatNumber(endIndex)} of ${formatNumber(total)}`;
+  appDom.activeBlockName.textContent = block.name;
+  appDom.activeBlockDescription.textContent = block.description;
+  appDom.rangeMeta.textContent = `${formatRange(block)} · ${formatNumber(total)} positions`;
+  appDom.characterStream.replaceChildren(fragment);
+  appDom.prevPage.disabled = appState.offset === 0;
+  appDom.nextPage.disabled = endIndex >= total;
+  appDom.pageMeta.textContent = `${formatNumber(startIndex + 1)}-${formatNumber(endIndex)} of ${formatNumber(total)}`;
 }
 
+// The search engine. Gathers matches from several sources and merges them, de-duped by
+// character (so the same character can't appear twice). Sources, in priority order:
+//   1. curated Cantonese cards (substring match across all their fields)
+//   2. typed-in characters that are real Traditional code points
+//   3. a "U+XXXX" / hex code typed directly
+//   4. the generated graph index (capped at 80 so a broad query stays responsive)
+// Returns an array of card objects ready to render.
 function searchCards(query) {
   const normalized = query.trim().toLowerCase();
   if (!normalized) {
     return [];
   }
 
+  // Curated cards: build a lowercase haystack from every field and substring-match it.
   const curatedMatches = cantoneseCards.filter((item) => {
     const haystack = [item.char, item.jyutping, item.meaning, item.category, ...item.tags].join(" ").toLowerCase();
     return haystack.includes(normalized);
@@ -1535,6 +1962,8 @@ function searchCards(query) {
     })
     .slice(0, 80);
 
+  // If the user literally pasted/typed a CJK character, look it up directly. We only
+  // accept ones that fall in a known block and are Traditional.
   const directCharacters = Array.from(query)
     .filter((character) => {
       const codePoint = character.codePointAt(0);
@@ -1542,6 +1971,7 @@ function searchCards(query) {
     })
     .map((character) => getCardByCharacter(character));
 
+  // Allow searching by code point: "4E00" or "U+4E00". Build a card if it's valid.
   const hexMatch = normalized.match(/^(?:u\+)?([0-9a-f]{4,6})$/i);
   const hexCharacter = [];
   if (hexMatch) {
@@ -1551,6 +1981,9 @@ function searchCards(query) {
     }
   }
 
+  // Merge all sources keyed by character. Because a Map keeps the first insertion's
+  // position but later sets overwrite the value, listing curated matches first gives
+  // them priority while still de-duplicating against the graph results.
   const byKey = new Map();
   [...curatedMatches, ...directCharacters, ...hexCharacter, ...graphMatches].forEach((item) => {
     if (item?.char) {
@@ -1561,22 +1994,25 @@ function searchCards(query) {
   return [...byKey.values()];
 }
 
+// Reads the search box, sanitises it, runs the search, and paints the results grid.
+// Handles the empty-query case (hide the panel), the no-results case (a friendly hint),
+// and scrolls the panel into view the first time it appears.
 function renderSearch() {
-  const query = dom.searchInput.value;
+  const query = sanitiseSearchQuery(appDom.searchInput.value);
   const results = searchCards(query);
-  const wasHidden = dom.searchResults.classList.contains("is-hidden");
+  const wasHidden = appDom.searchResults.classList.contains("is-hidden");
 
-  if (!query.trim()) {
-    dom.searchResults.classList.add("is-hidden");
-    dom.searchGrid.replaceChildren();
-    dom.searchMeta.textContent = "";
+  if (!query) {
+    appDom.searchResults.classList.add("is-hidden");
+    appDom.searchGrid.replaceChildren();
+    appDom.searchMeta.textContent = "";
     return;
   }
 
-  dom.searchResults.classList.remove("is-hidden");
-  dom.searchMeta.textContent = `${results.length} result${results.length === 1 ? "" : "s"}`;
+  appDom.searchResults.classList.remove("is-hidden");
+  appDom.searchMeta.textContent = `${results.length} result${results.length === 1 ? "" : "s"}`;
   if (wasHidden) {
-    requestAnimationFrame(() => dom.searchResults.scrollIntoView({ behavior: "smooth", block: "start" }));
+    requestAnimationFrame(() => appDom.searchResults.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
   if (!results.length) {
@@ -1584,52 +2020,66 @@ function renderSearch() {
     empty.className = "section-meta";
     empty.textContent = "No local match. Try a Cantonese particle, Jyutping, English meaning, or Unicode value.";
     empty.style.textAlign = "left";
-    dom.searchGrid.replaceChildren(empty);
+    appDom.searchGrid.replaceChildren(empty);
     return;
   }
 
-  dom.searchGrid.replaceChildren(...results.map((item, index) => makeCard(item, false, index)));
+  appDom.searchGrid.replaceChildren(...results.map((item, index) => makeCard(item, false, index)));
 }
 
+// Opens the character detail dialog for a card and fills in every field: the big glyph
+// (or placeholder), category, meaning, Jyutping, code point, block, and rarity pill.
+// Accent colours follow the rarity tier. Uses the native <dialog>.showModal() when
+// available and falls back to an `open` attribute on older browsers.
 function openDialog(item) {
   const codePoint = getCodePoint(item.char);
   const block = Number.isFinite(codePoint) ? getBlockForCodePoint(codePoint) : null;
   const rarity = rarityForItem(item);
-  state.activeDialogItem = item;
+  appState.activeDialogItem = item;
 
-  dom.dialog.style.setProperty("--accent", rarity.color);
-  dom.dialog.style.setProperty("--rarity-color", rarity.color);
-  dom.dialogCharacter.textContent = item.char;
-  dom.dialogCategory.textContent = item.category;
-  dom.dialogTitle.textContent = item.char;
-  dom.dialogMeaning.textContent = item.meaning;
-  dom.dialogJyutping.textContent = item.jyutping || "No Jyutping in local data";
-  dom.dialogUnicode.textContent = Number.isFinite(codePoint) ? `U+${hex(codePoint)}` : "Unknown";
-  dom.dialogBlock.textContent = block ? `${block.name} · ${formatRange(block)}` : "Outside configured blocks";
-  dom.dialogRarity.innerHTML = `<span class="rarity-pill rarity-${rarity.key}"><span aria-hidden="true">${rarity.icon}</span>${escapeHTML(rarity.label)}</span><small>${escapeHTML(rarity.description)}</small>`;
-  updateDialogSaveButton();
-  dom.copyCharacter.textContent = "Copy Character";
-
-  if (typeof dom.dialog.showModal === "function") {
-    dom.dialog.showModal();
+  appDom.dialog.style.setProperty("--accent", rarity.color);
+  appDom.dialog.style.setProperty("--rarity-color", rarity.color);
+  if (needsGlyphPlaceholder(item)) {
+    appDom.dialogCharacter.innerHTML = glyphPlaceholderMarkup(item, "dialog");
   } else {
-    dom.dialog.setAttribute("open", "");
+    appDom.dialogCharacter.textContent = item.char;
+  }
+  appDom.dialogCategory.textContent = item.category;
+  appDom.dialogTitle.textContent = needsGlyphPlaceholder(item) && Number.isFinite(codePoint) ? `Rare glyph ${hex(codePoint)}` : item.char;
+  appDom.dialogMeaning.textContent = item.meaning;
+  appDom.dialogJyutping.textContent = item.jyutping || "No Jyutping in local data";
+  appDom.dialogUnicode.textContent = Number.isFinite(codePoint) ? `U+${hex(codePoint)}` : "Unknown";
+  appDom.dialogBlock.textContent = block ? `${block.name} · ${formatRange(block)}` : "Outside configured blocks";
+  appDom.dialogRarity.innerHTML = `<span class="rarity-pill rarity-${rarity.key}"><span aria-hidden="true">${rarity.icon}</span>${escapeHTML(rarity.label)}</span><small>${escapeHTML(rarity.description)}</small>`;
+  updateDialogSaveButton();
+  appDom.copyCharacter.textContent = "Copy Character";
+
+  if (typeof appDom.dialog.showModal === "function") {
+    appDom.dialog.showModal();
+  } else {
+    appDom.dialog.setAttribute("open", "");
   }
 }
 
+// Closes the detail dialog if it's currently open.
 function closeDialog() {
-  if (dom.dialog.open) {
-    dom.dialog.close();
+  if (appDom.dialog.open) {
+    appDom.dialog.close();
   }
 }
 
+// Keeps the dialog's save button label in sync with whether the shown character is on
+// the watchlist ("Saved" vs "Add To List").
 function updateDialogSaveButton() {
-  if (!state.activeDialogItem) {
+  if (!appState.activeDialogItem) {
     return;
   }
-  dom.saveCharacter.textContent = isSaved(state.activeDialogItem.char) ? "Saved" : "Add To List";
+  appDom.saveCharacter.textContent = isSaved(appState.activeDialogItem.char) ? "Saved" : "Add To List";
 }
 
+// Copies text to the clipboard. Tries the modern async clipboard API first, then falls
+// back to the old hidden-textarea + execCommand("copy") trick for browsers/contexts
+// (e.g. non-secure origins) where the API isn't available.
 async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -1646,33 +2096,48 @@ async function copyText(text) {
   }
 }
 
+// Renders the saved-characters grid on the watchlist page. Shows an empty-state message
+// when nothing's saved, otherwise resolves each saved character back to a card and
+// renders it. No-op on pages without a watchlist grid.
 function renderWatchlist() {
-  if (!state.watchlist.length) {
+  if (!appDom.watchlistGrid) {
+    return;
+  }
+  if (!appState.watchlist.length) {
     const empty = document.createElement("p");
     empty.className = "section-meta";
     empty.textContent = "Saved characters will appear here.";
     empty.style.textAlign = "left";
-    dom.watchlistGrid.replaceChildren(empty);
+    appDom.watchlistGrid.replaceChildren(empty);
     return;
   }
 
-  dom.watchlistGrid.replaceChildren(...state.watchlist.map((character, index) => makeCard(getCardByCharacter(character), false, index)));
+  appDom.watchlistGrid.replaceChildren(...appState.watchlist.map((character, index) => makeCard(getCardByCharacter(character), false, index)));
 }
 
+// Wires up every interactive element once at startup: search, rarity/category filters,
+// carousel arrows (via one delegated listener), block select + paging, and all the
+// dialog/watchlist buttons. Uses optional chaining throughout because each page only has
+// some of these elements.
 function bindEvents() {
-  dom.searchInput.addEventListener("input", renderSearch);
-  dom.clearSearch.addEventListener("click", () => {
-    dom.searchInput.value = "";
+  // Debounce keystrokes so the result grid is rebuilt once the user pauses, not on
+  // every character — important because each query scans the full character index.
+  appDom.searchInput?.addEventListener("input", debounce(renderSearch, 140));
+  appDom.clearSearch?.addEventListener("click", () => {
+    appDom.searchInput.value = "";
     renderSearch();
-    dom.searchInput.focus();
+    appDom.searchInput.focus();
   });
 
-  dom.rarityFilters.forEach((button) => {
+  appDom.rarityFilters.forEach((button) => {
     button.addEventListener("click", () => {
+      // Clicking the already-active rarity toggles it back off ("all"). Picking a rarity
+      // resets the category to "All" and the lazy-load limits before re-rendering.
       const nextRarity = button.dataset.rarityFilter;
-      state.activeRarity = state.activeRarity === nextRarity ? "all" : nextRarity;
-      state.activeCategory = "All";
-      state.rarityVisibleLimit = 420;
+      appState.activeRarity = appState.activeRarity === nextRarity ? "all" : nextRarity;
+      appState.activeCategory = "All";
+      appState.rarityVisibleLimit = 420;
+      appState.shelfVisibleLimit = 12;
       renderFilters();
       renderRarityFilters();
       renderFeatured();
@@ -1681,6 +2146,15 @@ function bindEvents() {
     });
   });
 
+  appDom.discoveryJumps.forEach((button) => {
+    button.addEventListener("click", () => {
+      selectDiscoveryCategory(button.dataset.discoveryJump || "Discover", true);
+    });
+  });
+
+  // One delegated listener handles every carousel arrow, present and future. Carousels
+  // are created dynamically, so listening on document means we don't have to re-bind each
+  // time shelves re-render. The arrow's data attributes say which row and which way.
   document.addEventListener("click", (event) => {
     const button = event.target.closest("[data-carousel-target]");
     if (!button) {
@@ -1691,48 +2165,52 @@ function bindEvents() {
     scrollCarousel(row, Number(button.dataset.carouselDirection || 1));
   });
 
-  dom.blockSelect.addEventListener("change", (event) => chooseBlock(event.target.value));
+  appDom.blockSelect?.addEventListener("change", (event) => chooseBlock(event.target.value));
 
-  dom.prevPage.addEventListener("click", () => {
-    state.offset = Math.max(0, state.offset - state.pageSize);
+  appDom.prevPage?.addEventListener("click", () => {
+    appState.offset = Math.max(0, appState.offset - appState.pageSize);
     renderStream();
   });
 
-  dom.nextPage.addEventListener("click", () => {
+  appDom.nextPage?.addEventListener("click", () => {
+    // Advance one page but never past the last item.
     const block = activeBlock();
-    state.offset = Math.min(countBlock(block) - 1, state.offset + state.pageSize);
+    appState.offset = Math.min(countBlock(block) - 1, appState.offset + appState.pageSize);
     renderStream();
   });
 
-  dom.dialogClose.addEventListener("click", closeDialog);
-  dom.dialog.addEventListener("click", (event) => {
-    if (event.target === dom.dialog) {
+  appDom.dialogClose?.addEventListener("click", closeDialog);
+  // Click on the dialog's backdrop (the element itself, not its content) closes it.
+  appDom.dialog?.addEventListener("click", (event) => {
+    if (event.target === appDom.dialog) {
       closeDialog();
     }
   });
 
-  dom.copyCharacter.addEventListener("click", async () => {
-    if (!state.activeDialogItem) {
+  appDom.copyCharacter?.addEventListener("click", async () => {
+    if (!appState.activeDialogItem) {
       return;
     }
-    await copyText(state.activeDialogItem.char);
-    dom.copyCharacter.textContent = "Copied";
+    await copyText(appState.activeDialogItem.char);
+    appDom.copyCharacter.textContent = "Copied";
   });
 
-  dom.saveCharacter.addEventListener("click", () => {
-    if (!state.activeDialogItem) {
+  appDom.saveCharacter?.addEventListener("click", () => {
+    if (!appState.activeDialogItem) {
       return;
     }
-    toggleSaved(state.activeDialogItem.char, true);
+    toggleSaved(appState.activeDialogItem.char, true);
   });
 
-  dom.clearWatchlist.addEventListener("click", () => {
-    state.watchlist = [];
+  appDom.clearWatchlist?.addEventListener("click", () => {
+    // Wipe the whole watchlist, persist the empty list, and refresh the UI.
+    appState.watchlist = [];
     saveWatchlist();
     renderWatchlist();
     updateDialogSaveButton();
   });
 
+  // Escape closes the dialog from anywhere (belt-and-braces alongside native <dialog>).
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       closeDialog();
@@ -1740,16 +2218,29 @@ function bindEvents() {
   });
 }
 
+// Entry point. Restores the last-viewed block from sessionStorage, then renders only the
+// sections that actually exist on the current page (each render is guarded by a DOM
+// check), and finally binds all the event listeners. Runs immediately at the bottom of
+// the file.
 function init() {
-  renderStats();
-  renderFilters();
-  renderRarityFilters();
-  renderFeatured();
-  renderShelves();
-  renderBlocks();
-  renderBlockSelect();
-  renderStream();
-  renderWatchlist();
+  // Each section now lives on its own page, so only render what this page contains.
+  let savedBlock = null;
+  try {
+    savedBlock = sessionStorage.getItem("cantohub:active-block");
+  } catch {}
+  if (savedBlock && unicodeBlocks.some((block) => block.id === savedBlock)) {
+    appState.activeBlockId = savedBlock;
+  }
+
+  if (appDom.totalCount) renderStats();
+  if (appDom.categoryFilters) renderFilters();
+  if (appDom.rarityFilters.length) renderRarityFilters();
+  if (appDom.featuredRow) renderFeatured();
+  if (appDom.shelves) renderShelves();
+  if (appDom.blockGrid) renderBlocks();
+  if (appDom.blockSelect) renderBlockSelect();
+  if (appDom.characterStream) renderStream();
+  if (appDom.watchlistGrid) renderWatchlist();
   bindEvents();
 }
 
